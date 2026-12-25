@@ -1,0 +1,56 @@
+{
+  "name": "@local/dsh-weknora-ui",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A native DeepSeek Harness panel that embeds the complete WeKnora knowledge-base frontend.",
+  "author": "sagewanglun",
+  "license": "UNLICENSED",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sagewanglun/dsh-weknora-ui.git"
+  },
+  "homepage": "https://github.com/sagewanglun/dsh-weknora-ui#readme",
+  "bugs": {
+    "url": "https://github.com/sagewanglun/dsh-weknora-ui/issues"
+  },
+  "type": "module",
+  "main": "./index.js",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "check": "node --check index.js && node --check client.js",
+    "test": "node --test test/client.test.mjs test/gateway.test.mjs"
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "weknora",
+    "knowledge-base"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true
+    }
+  }
+}

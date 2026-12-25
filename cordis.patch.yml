@@ -1,0 +1,9 @@
+# Configuration row contributed when the bundle is installed.
+# The gateway address must be reachable from the browser running DSH.
+- insert:
+    - id: weknora-ui
+      name: '@local/dsh-weknora-ui'
+      config:
+        upstream: !!js process.env.WEKNORA_UI_UPSTREAM ?? 'http://127.0.0.1:80'
+        proxyHost: '127.0.0.1'
+        proxyPort: 62080

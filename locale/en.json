@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "WeKnora Knowledge",
+    "description": "Open the complete WeKnora knowledge-base frontend inside DeepSeek Harness. A native Knowledge entry appears in the sidebar and its main panel hosts WeKnora's own interface for signing in, managing knowledge bases, uploading and reading documents, searching knowledge, and asking knowledge questions. Assets load through a local loopback gateway and data stays in your existing WeKnora service. The plugin uses port 127.0.0.1:62080 while enabled; disabling it removes the entry and closes the gateway."
+  }
+}
