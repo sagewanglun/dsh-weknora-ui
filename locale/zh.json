@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "WeKnora 知识库",
-    "description": "在 DeepSeek Harness 中打开完整的 WeKnora 知识库前端：侧边栏新增「知识库」入口，主面板内嵌 WeKnora 原生界面，可登录后管理知识库、上传与阅读文档、检索知识并进行知识问答。界面通过本机回环网关加载 WeKnora 自带的前端资源，数据仍保存在你现有的 WeKnora 服务中。插件启用时使用 127.0.0.1:62080 端口；停用插件后入口消失、网关关闭。"
+    "description": "在 DeepSeek Harness 中嵌入 WeKnora 知识库工作台，并在插件设置里配置服务地址、检索范围、只读工具和自动知识摘录。可选经组织所有者确认自动创建仅 retrieve 权限的 API Key，也支持手动密钥。启用后由 DSH Host 内置网关加载 WeKnora 前端；检索词和对话上下文会发往你配置的 WeKnora 服务及其检索模型。"
   }
 }

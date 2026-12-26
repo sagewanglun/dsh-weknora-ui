@@ -1,10 +1,13 @@
 {
-  "name": "@local/dsh-weknora-ui",
+  "name": "dsh-weknora-ui",
   "version": "0.1.0",
-  "private": true,
-  "description": "A native DeepSeek Harness panel that embeds the complete WeKnora knowledge-base frontend.",
+  "description": "WeKnora for DeepSeek Harness: an embedded knowledge-base workspace, in-app connection settings, owner-approved read-only retrieval, and optional automatic knowledge context.",
   "author": "sagewanglun",
-  "license": "UNLICENSED",
+  "license": "MIT",
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/sagewanglun/dsh-weknora-ui.git"
@@ -25,24 +28,33 @@
   "files": [
     "index.js",
     "client.js",
+    "retrieval-context.js",
+    "provisioning.js",
+    "retrieval-settings.js",
     "cordis.patch.yml",
     "locale/*.json",
     "icon.svg",
-    "README.md"
+    "README.md",
+    "LICENSE"
   ],
   "engines": {
-    "node": ">=20"
+    "node": ">=20.11",
+    "dsh": "^0.3.0-rc.5"
   },
   "scripts": {
-    "check": "node --check index.js && node --check client.js",
-    "test": "node --test test/client.test.mjs test/gateway.test.mjs"
+    "check": "node --check index.js && node --check client.js && node --check retrieval-context.js && node --check provisioning.js && node --check retrieval-settings.js",
+    "test": "node --test test/client.test.mjs test/gateway.test.mjs test/retrieval-context.test.mjs test/settings.test.mjs test/provisioning.test.mjs",
+    "prepack": "node --check index.js && node --check client.js && node --check retrieval-context.js && node --check provisioning.js && node --check retrieval-settings.js && node --test test/client.test.mjs test/gateway.test.mjs test/retrieval-context.test.mjs test/settings.test.mjs test/provisioning.test.mjs"
   },
   "keywords": [
     "dsh",
     "dsh-plugin",
     "deepseek-harness",
+    "cordis",
     "weknora",
-    "knowledge-base"
+    "knowledge-base",
+    "rag",
+    "retrieval"
   ],
   "dsh": {
     "bundle": {
@@ -52,5 +64,8 @@
       "platform": "web",
       "immediately": true
     }
+  },
+  "dependencies": {
+    "@wxg-prc-cpg/dsh-weknora": "0.1.0"
   }
 }

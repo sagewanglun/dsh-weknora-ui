@@ -5,14 +5,34 @@
  * that the frontend can be shown inside a DSH panel without changing
  * WeKnora's own X-Frame-Options. Requests, responses, uploads and SSE streams
  * pass through unchanged apart from the framing headers.
+ *
+ * When `retrieval` is configured, the host also registers the official
+ * read-only WeKnora retrieval tools with DSH so the conversation agent can
+ * search and read the same knowledge bases. The credential stays on the host:
+ * the config route exposes only a sanitized, live-probed status.
  */
 import http from 'node:http'
 import https from 'node:https'
+import {
+  WeknoraClient,
+  apply as applyWeknoraTools,
+  resolveConfig as resolveWeknoraConfig,
+} from '@wxg-prc-cpg/dsh-weknora'
+import { registerAutomaticRetrieval, resolveAutoConfig } from './retrieval-context.js'
+import {
+  createAuthSession,
+  ensureManagedRetrievalKey,
+  revokeManagedRetrievalKey,
+  provisioningErrorCode,
+} from './provisioning.js'
+import { normalizeRetrievalSettings, retrievalSettingsView, SettingsError } from './retrieval-settings.js'
 
 export const name = 'dsh-weknora-ui'
-export const inject = ['webServer']
+export const inject = ['webServer', 'tools', 'configEditor']
 
 const CONFIG_PATH = '/api/dsh-weknora-ui/config'
+const PROFILE_ENTRY_ID = 'weknora-ui'
+const CONFIG_BODY_LIMIT = 8192
 const DEFAULTS = {
   upstream: 'http://127.0.0.1:80',
   proxyHost: '127.0.0.1',
@@ -27,6 +47,213 @@ function optionalString(value, field) {
 }
 
 /**
+ * Validate and canonicalize the WeKnora HTTP(S) base. The browser settings
+ * form and the host's startup path use the same rules, so a value accepted
+ * by the form is also accepted by the next plugin reload.
+ *
+ * @param {unknown} value - a WeKnora front-end/service address
+ * @returns {URL}
+ */
+export function normalizeUpstream(value) {
+  const raw = optionalString(value, 'upstream') ?? DEFAULTS.upstream
+  let upstream
+  try {
+    upstream = new URL(raw)
+  } catch {
+    throw new Error(`upstream must be a valid URL, received ${JSON.stringify(raw)}`)
+  }
+  if (upstream.protocol !== 'http:' && upstream.protocol !== 'https:') {
+    throw new Error('upstream must use http or https')
+  }
+  if (upstream.username || upstream.password) {
+    throw new Error('upstream must not contain credentials; use a private network address instead')
+  }
+  if (upstream.search || upstream.hash) {
+    throw new Error('upstream must not contain a query string or fragment')
+  }
+  return upstream
+}
+
+/**
+ * Human-facing form of the base address. Root addresses omit the trailing
+ * slash; a non-root base path keeps its exact canonical spelling.
+ *
+ * @param {URL} upstream
+ */
+export function formatUpstreamAddress(upstream) {
+  const href = upstream.href
+  return upstream.pathname === '/' && !upstream.search && !upstream.hash
+    ? href.replace(/\/$/, '')
+    : href
+}
+
+/** Read a small JSON request body without passing arbitrary content to the editor. */
+async function readJsonBody(req, limit = CONFIG_BODY_LIMIT) {
+  const chunks = []
+  let total = 0
+  for await (const chunk of req) {
+    const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
+    total += bytes.length
+    if (total > limit) throw new Error('body too large')
+    chunks.push(bytes)
+  }
+  return JSON.parse(Buffer.concat(chunks).toString('utf8'))
+}
+
+const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value)
+
+function retrievalToolNames(config) {
+  const names = []
+  const add = (enabled, suffix) => {
+    if (enabled) names.push(`${config.toolPrefix}_${suffix}`)
+  }
+  add(config.tools.listKnowledgeBases, 'list_knowledge_bases')
+  add(config.tools.search, 'search')
+  add(config.tools.readDocument, 'read_document')
+  add(config.tools.ask, 'ask')
+  return names
+}
+
+function unusableRetrieval(status, reason, enabled) {
+  return { enabled, configured: false, status, reason, tools: [], client: null, config: null, timeoutMs: 0, auto: { enabled: false } }
+}
+
+/**
+ * Resolve the optional retrieval section. Missing `retrieval` keeps the bundle
+ * in browse-only mode. Explicitly enabled retrieval is validated up front so a
+ * typo never registers half-working tools. The official package stays the
+ * authority for tool configuration; we only supply local defaults and a scope.
+ *
+ * @param {unknown} raw - config.retrieval from the bundle's Cordis row
+ * @param {ReturnType<typeof resolveConfig>} gateway - resolved gateway config
+ */
+export function createRetrievalRuntime(raw, gateway) {
+  if (raw === undefined || raw === null) return unusableRetrieval('disabled', 'not_enabled', false)
+  if (!isRecord(raw)) return unusableRetrieval('misconfigured', 'invalid_retrieval', true)
+  if (raw.enabled !== undefined && typeof raw.enabled !== 'boolean') {
+    return unusableRetrieval('misconfigured', 'invalid_enabled', true)
+  }
+  if (raw.enabled === false) return unusableRetrieval('disabled', 'disabled_by_config', false)
+
+  let apiKey
+  let baseUrl
+  try {
+    apiKey = optionalString(raw.apiKey, 'retrieval.apiKey')
+    baseUrl = optionalString(raw.baseUrl, 'retrieval.baseUrl')
+  } catch {
+    return unusableRetrieval('misconfigured', 'invalid_credentials', true)
+  }
+  if (!apiKey) return unusableRetrieval('not_configured', 'missing_api_key', true)
+  if (raw.tools !== undefined && !isRecord(raw.tools)) {
+    return unusableRetrieval('misconfigured', 'invalid_tools', true)
+  }
+
+  // Read-only retrieval is the safe default. The official `ask` tool is opt-in
+  // because it additionally needs the `chat` capability on the API key.
+  const tools = { ...(raw.tools ?? {}) }
+  if (tools.ask === undefined) tools.ask = false
+  const officialInput = {
+    baseUrl: baseUrl ?? gateway.upstream.origin,
+    apiKey,
+    tools,
+  }
+  for (const key of [
+    'knowledgeBaseIds', 'agentId', 'maxResults', 'maxChunkChars',
+    'requestTimeoutMs', 'chatTimeoutMs', 'resourceUrls', 'toolPrefix',
+  ]) {
+    if (raw[key] !== undefined) officialInput[key] = raw[key]
+  }
+  // Tenant and agent ids are deployment configuration, not browser settings.
+  // Keep an explicitly configured tenant id if one is ever needed.
+  if (raw.tenantId !== undefined) officialInput.tenantId = raw.tenantId
+
+  let config
+  try {
+    config = resolveWeknoraConfig(officialInput)
+  } catch {
+    // Official validation messages can echo configuration values. Do not log
+    // or return them here, since one of those values is an API credential.
+    return unusableRetrieval('misconfigured', 'invalid_config', true)
+  }
+  let auto
+  try {
+    auto = resolveAutoConfig(raw.auto, config)
+  } catch {
+    return unusableRetrieval('misconfigured', 'invalid_auto', true)
+  }
+  return {
+    enabled: true,
+    configured: true,
+    status: 'pending',
+    reason: undefined,
+    tools: retrievalToolNames(config),
+    client: new WeknoraClient(config),
+    config,
+    timeoutMs: Math.min(config.requestTimeoutMs, 4000),
+    auto,
+  }
+}
+
+function retrievalSummary(runtime, status, reason) {
+  return {
+    enabled: runtime.enabled,
+    status,
+    reason: reason ?? null,
+    tools: [...runtime.tools],
+  }
+}
+
+/**
+ * Probe the configured credential with the official client. This both proves
+ * the key is accepted and tells the UI whether tools are truly usable; merely
+ * having a non-empty key on disk is not enough to claim "connected".
+ */
+export async function probeRetrieval(runtime, reachable = true, gatewayOrigin) {
+  if (!runtime.enabled) return retrievalSummary(runtime, 'disabled', runtime.reason)
+  if (!runtime.configured) return retrievalSummary(runtime, runtime.status, runtime.reason)
+  // The retrieval API can live on a different host from the embedded UI. Only
+  // skip the credential probe when it uses the same origin as an unreachable
+  // upstream UI; an independently configured endpoint is still checked.
+  let sharesGatewayOrigin = true
+  if (gatewayOrigin) {
+    try {
+      sharesGatewayOrigin = new URL(runtime.config.baseUrl).origin === new URL(gatewayOrigin).origin
+    } catch {
+      // Keep the conservative shared-origin behaviour for malformed input.
+    }
+  }
+  if (!reachable && sharesGatewayOrigin) {
+    return retrievalSummary(runtime, 'unreachable', 'upstream_unreachable')
+  }
+  try {
+    const signal = AbortSignal.timeout(runtime.timeoutMs)
+    const bases = await runtime.client.listKnowledgeBases(signal)
+    // The official search tools use the configured ids verbatim. A key can be
+    // valid and still be scoped away from a configured knowledge base; that
+    // only shows up as a 403 on the first search. Check the same list the key
+    // sees here so "connected" means the configured scope is actually usable.
+    const visibleIds = new Set(
+      bases.map((base) => (typeof base?.id === 'string' ? base.id : '')),
+    )
+    if (runtime.config.knowledgeBaseIds.some((id) => !visibleIds.has(id))) {
+      return retrievalSummary(runtime, 'misconfigured', 'knowledge_base_unavailable')
+    }
+    return retrievalSummary(runtime, 'ready')
+  } catch (error) {
+    if (error?.status === 401 || error?.status === 403) {
+      return retrievalSummary(runtime, 'unauthorized', 'invalid_credential')
+    }
+    if (error?.name === 'TimeoutError' || error?.name === 'AbortError') {
+      return retrievalSummary(runtime, 'unreachable', 'timeout')
+    }
+    if (typeof error?.status === 'number') {
+      return retrievalSummary(runtime, 'error', `http_${Math.trunc(error.status)}`)
+    }
+    return retrievalSummary(runtime, 'unreachable', 'connection_failed')
+  }
+}
+
+/**
  * Validate the bundle row and normalise it into values the gateway can use.
  * @param {unknown} raw
  */
@@ -35,19 +262,7 @@ export function resolveConfig(raw) {
     throw new Error('dsh-weknora-ui config must be an object')
   }
   const input = raw ?? {}
-  const upstreamRaw = optionalString(input.upstream, 'upstream') ?? DEFAULTS.upstream
-  let upstream
-  try {
-    upstream = new URL(upstreamRaw)
-  } catch {
-    throw new Error(`upstream must be a valid URL, received ${JSON.stringify(upstreamRaw)}`)
-  }
-  if (upstream.protocol !== 'http:' && upstream.protocol !== 'https:') {
-    throw new Error('upstream must use http or https')
-  }
-  if (upstream.username || upstream.password) {
-    throw new Error('upstream must not contain credentials; use a private network address instead')
-  }
+  const upstream = normalizeUpstream(input.upstream)
 
   const proxyHost = optionalString(input.proxyHost, 'proxyHost') ?? DEFAULTS.proxyHost
   const proxyPort = input.proxyPort === undefined ? DEFAULTS.proxyPort : input.proxyPort
@@ -127,6 +342,7 @@ function probeUpstream(upstream, timeoutMs = 2500) {
  */
 export function createGateway(config) {
   const { upstream, proxyHost, proxyPort } = config
+  const observeAuthorization = typeof config.onAuthorization === 'function' ? config.onAuthorization : undefined
   const client = upstream.protocol === 'https:' ? https : http
   const sockets = new Set()
 
@@ -143,6 +359,17 @@ export function createGateway(config) {
   }
 
   const server = http.createServer((req, res) => {
+    try {
+      // The listener retains nothing itself; the plugin's auth session keeps
+      // only a shape-checked access token in memory for explicit provisioning.
+      observeAuthorization?.({
+        authorization: req.headers?.authorization,
+        method: req.method,
+        path: req.url || '/',
+      })
+    } catch {
+      // Credential observation must never affect the embedded application.
+    }
     let proxyReq
     try {
       proxyReq = client.request({
@@ -269,9 +496,25 @@ export function createGateway(config) {
  */
 export function apply(ctx, config) {
   const resolved = resolveConfig(config)
-  const gateway = createGateway(resolved)
+  const configEditor = ctx.configEditor ?? ctx.get?.('configEditor')
+  const retrievalRuntime = createRetrievalRuntime(config?.retrieval, resolved)
+  if (retrievalRuntime.configured) {
+    applyWeknoraTools(ctx, retrievalRuntime.config)
+    ctx.logger?.info?.(`dsh-weknora-ui: knowledge retrieval enabled (${retrievalRuntime.tools.join(', ')})`)
+    if (retrievalRuntime.auto.enabled) {
+      registerAutomaticRetrieval(ctx, retrievalRuntime)
+      ctx.logger?.info?.(`dsh-weknora-ui: automatic knowledge context enabled (${retrievalRuntime.auto.maxResults} excerpts, ${retrievalRuntime.auto.maxChunkChars} chars each)`)
+    }
+  } else if (retrievalRuntime.enabled) {
+    ctx.logger?.warn?.(`dsh-weknora-ui: knowledge retrieval is enabled but unusable (${retrievalRuntime.reason}); no tools registered`)
+  }
+  // The embedded SPA's login is observed only in this closure. It is never
+  // written to the profile, returned by an endpoint, or echoed in a log line.
+  const authSession = createAuthSession({ upstream: resolved.upstream })
+  const gateway = createGateway({ ...resolved, onAuthorization: authSession.observeRequest })
   let address = null
   let listenError = null
+  let provisionBusy = false
 
   const sendJson = (res, status, body) => {
     res.writeHead(status, {
@@ -302,6 +545,237 @@ export function apply(ctx, config) {
       kind: 'exact',
       path: CONFIG_PATH,
       handler: async (req, res) => {
+        if (req.method === 'PUT' || req.method === 'POST') {
+          // Same-origin JSON only. The extra header makes a cross-site
+          // simple form unable to change the persisted front-end address.
+          const contentType = String(req.headers?.['content-type'] || '').toLowerCase()
+          if (!contentType.startsWith('application/json')
+            || req.headers?.['x-dsh-weknora-ui-config'] !== 'set') {
+            sendJson(res, 403, { ok: false, error: 'forbidden' })
+            return
+          }
+          let payload
+          try {
+            payload = await readJsonBody(req)
+          } catch {
+            sendJson(res, 400, { ok: false, error: 'invalid_request' })
+            return
+          }
+          if (!isRecord(payload)) {
+            sendJson(res, 400, { ok: false, error: 'invalid_request' })
+            return
+          }
+          const entry = configEditor?.entries?.().find((candidate) => candidate?.options?.id === PROFILE_ENTRY_ID)
+          if (!configEditor || !entry) {
+            sendJson(res, 503, { ok: false, error: 'config_unavailable' })
+            return
+          }
+          const raw = isRecord(config?.retrieval) ? config.retrieval : {}
+          const edit = async (next) => configEditor.edit(entry, (current) => ({ ...current, ...next }))
+
+          if (req.method === 'POST') {
+            const action = payload.action
+            if (action !== 'authorize' && action !== 'revoke') {
+              sendJson(res, 400, { ok: false, error: 'invalid_action' })
+              return
+            }
+            if (provisionBusy) {
+              sendJson(res, 409, { ok: false, error: 'provision_busy' })
+              return
+            }
+            provisionBusy = true
+            try {
+              let verified
+              try {
+                verified = await authSession.verified({ force: true })
+                if (!verified.identity.authenticated || verified.identity.workspaceRequired) {
+                  sendJson(res, 409, { ok: false, error: 'no_workspace' })
+                  return
+                }
+                if (!verified.identity.workspace.canProvision) {
+                  sendJson(res, 403, { ok: false, error: 'not_owner' })
+                  return
+                }
+              } catch (error) {
+                const code = provisioningErrorCode(error)
+                sendJson(res, code === 'not_authenticated' ? 409 : 502, { ok: false, error: code === 'unexpected' ? 'provision_failed' : code })
+                return
+              }
+              if (action === 'authorize') {
+                // Only an unconfigured installation or our own previously
+                // managed key may be provisioned. A manual credential is never
+                // overwritten, orphaned, or enumerated by this endpoint.
+                if (typeof raw.apiKey === 'string' && raw.apiKey && !isRecord(raw.managed)) {
+                  sendJson(res, 409, { ok: false, error: 'manual_credential_present' })
+                  return
+                }
+                let settings
+                try {
+                  settings = normalizeRetrievalSettings(payload.retrieval, raw)
+                } catch (error) {
+                  sendJson(res, 400, { ok: false, error: error instanceof SettingsError ? error.code : 'invalid_settings' })
+                  return
+                }
+                if (!settings.enabled) {
+                  sendJson(res, 400, { ok: false, error: 'enable_required' })
+                  return
+                }
+                if (settings.baseUrl) {
+                  sendJson(res, 409, { ok: false, error: 'managed_requires_default_endpoint' })
+                  return
+                }
+                if (settings.tools.ask) {
+                  sendJson(res, 400, { ok: false, error: 'managed_readonly_tools' })
+                  return
+                }
+                let result
+                try {
+                  // A confirmed bad/missing key is replaced; a valid key only
+                  // has its name/scope reconciled in place (same secret).
+                  const before = await probeRetrieval(retrievalRuntime)
+                  const rotate = Boolean(isRecord(raw.managed))
+                    && ((typeof raw.apiKey === 'string' && raw.apiKey && before.status === 'unauthorized')
+                      || before.reason === 'missing_api_key')
+                  result = await ensureManagedRetrievalKey({
+                    upstream: resolved.upstream,
+                    token: verified.token,
+                    tenantId: verified.identity.workspace.id,
+                    workspaceName: verified.identity.workspace.name,
+                    managed: raw.managed,
+                    knowledgeBaseIds: settings.knowledgeBaseIds,
+                    rotate,
+                  })
+                } catch (error) {
+                  const code = provisioningErrorCode(error)
+                  sendJson(res, ['unreachable', 'unreachable_timeout', 'invalid_response', 'api_error'].includes(code) ? 502 : 409,
+                    { ok: false, error: code === 'unexpected' ? 'provision_failed' : code })
+                  return
+                }
+                const next = {
+                  ...settings,
+                  ...(result.action === 'created' ? { apiKey: result.secret } : {}),
+                  managed: result.managed,
+                }
+                try {
+                  await edit({ retrieval: next })
+                } catch {
+                  // Do not leave a brand-new live credential orphaned when the
+                  // profile write/reload fails. Best-effort revoke our own key.
+                  if (result.action === 'created') {
+                    try {
+                      await revokeManagedRetrievalKey({ upstream: resolved.upstream, token: verified.token, managed: result.managed })
+                    } catch {
+                      // Never log response details; the UI still reports failure.
+                    }
+                  }
+                  sendJson(res, 409, { ok: false, error: 'save_failed' })
+                  return
+                }
+                ctx.logger?.info?.(`dsh-weknora-ui: managed retrieval credential ${result.action}`)
+                sendJson(res, 200, { ok: true, action: result.action })
+                return
+              }
+              if (action === 'revoke') {
+                if (!isRecord(raw.managed) || typeof raw.managed.keyId !== 'string') {
+                  sendJson(res, 409, { ok: false, error: 'not_managed' })
+                  return
+                }
+                let removed
+                try {
+                  removed = (await revokeManagedRetrievalKey({
+                    upstream: resolved.upstream, token: verified.token, managed: raw.managed,
+                  })).removed
+                } catch (error) {
+                  const code = provisioningErrorCode(error)
+                  sendJson(res, ['session_expired', 'not_found', 'key_mismatch'].includes(code) ? 409 : 502,
+                    { ok: false, error: code === 'unexpected' ? 'revoke_failed' : code })
+                  return
+                }
+                const next = { ...raw, enabled: false }
+                delete next.apiKey
+                delete next.managed
+                try {
+                  await edit({ retrieval: next })
+                } catch {
+                  sendJson(res, 409, { ok: false, error: 'save_failed' })
+                  return
+                }
+                ctx.logger?.info?.('dsh-weknora-ui: managed retrieval credential revoked')
+                sendJson(res, 200, { ok: true, removed })
+                return
+              }
+            } finally {
+              provisionBusy = false
+            }
+          }
+
+          if (payload.upstream === undefined && payload.retrieval === undefined) {
+            sendJson(res, 400, { ok: false, error: 'invalid_request' })
+            return
+          }
+          let normalized
+          let normalizedRetrieval
+          if (payload.upstream !== undefined) {
+            if (typeof payload.upstream !== 'string' || payload.upstream.trim() === '') {
+              sendJson(res, 400, { ok: false, error: 'invalid_upstream' })
+              return
+            }
+            try {
+              normalized = normalizeUpstream(payload.upstream)
+            } catch (error) {
+              const message = String(error?.message || '')
+              const code = message.includes('credentials')
+                ? 'credentials_forbidden'
+                : message.includes('query string')
+                  ? 'query_forbidden'
+                  : 'invalid_upstream'
+              sendJson(res, 400, { ok: false, error: code })
+              return
+            }
+            // A managed key belongs to the embedded service that issued it.
+            // Changing that upstream requires revoking it from the original
+            // workspace first; merely rewriting local metadata would orphan it.
+            if (normalized.href !== resolved.upstream.href && isRecord(raw.managed) && typeof raw.managed.keyId === 'string') {
+              sendJson(res, 409, { ok: false, error: 'managed_upstream_locked' })
+              return
+            }
+          }
+          if (payload.retrieval !== undefined && payload.retrieval !== null) {
+            try {
+              normalizedRetrieval = normalizeRetrievalSettings(payload.retrieval, raw)
+            } catch (error) {
+              sendJson(res, 400, { ok: false, error: error instanceof SettingsError ? error.code : 'invalid_settings' })
+              return
+            }
+          }
+          if (payload.retrieval === null) {
+            if (isRecord(raw.managed) && typeof raw.managed.keyId === 'string') {
+              sendJson(res, 409, { ok: false, error: 'managed_revoke_required' })
+              return
+            }
+          }
+          try {
+            // Persist through the Host's config editor so Loader reconciliation
+            // validates, reloads and (on failure) restores the complete row.
+            // Keep every unrelated field and an omitted/blank saved API key.
+            const changes = {}
+            if (normalized) changes.upstream = normalized.href
+            if (normalizedRetrieval) changes.retrieval = normalizedRetrieval
+            if (payload.retrieval === null) changes.retrieval = { enabled: false }
+            await edit(changes)
+          } catch {
+            // Validation errors may echo raw configuration. Do not forward
+            // them (or log them): a failed save must never expose the API key.
+            sendJson(res, 409, { ok: false, error: 'save_failed' })
+            return
+          }
+          sendJson(res, 200, {
+            ok: true,
+            ...(normalized ? { upstreamUrl: formatUpstreamAddress(normalized) } : {}),
+            ...(normalizedRetrieval ? { settingsSaved: true } : {}),
+          })
+          return
+        }
         if (req.method !== 'GET') {
           sendJson(res, 405, { ok: false, error: 'Method not allowed' })
           return
@@ -312,16 +786,48 @@ export function apply(ctx, config) {
           sendJson(res, 503, {
             ok: false,
             code: error?.code || 'GATEWAY_UNAVAILABLE',
-            error: `无法启动本地 WeKnora 网关：${error?.message || String(error)}`,
+            error: `无法启动 WeKnora 嵌入网关：${error?.message || String(error)}`,
           })
           return
         }
         const reachable = await probeUpstream(resolved.upstream)
+        const retrieval = await probeRetrieval(retrievalRuntime, reachable, resolved.upstream.origin)
+        const rawRetrieval = isRecord(config?.retrieval) ? config.retrieval : {}
+        const session = await authSession.snapshot()
+        let knowledgeBases = []
+        if (session.authenticated && !session.workspaceRequired) {
+          try {
+            knowledgeBases = [...await authSession.listKnowledgeBases()]
+          } catch {
+            // The header may have expired between /auth/me and this list.
+          }
+        } else if (retrievalRuntime.configured) {
+          try {
+            const visible = await retrievalRuntime.client.listKnowledgeBases(AbortSignal.timeout(retrievalRuntime.timeoutMs))
+            knowledgeBases = visible.slice(0, 500).map((base) => ({
+              id: typeof base?.id === 'string' ? base.id.slice(0, 64) : '',
+              name: typeof base?.name === 'string' ? base.name.slice(0, 100) : '',
+              description: typeof base?.description === 'string' ? base.description.slice(0, 320) : '',
+              type: typeof base?.type === 'string' ? base.type.slice(0, 32) : '',
+            })).filter((base) => base.id)
+          } catch {
+            // A configured key can be invalid; that is reported by retrieval.
+          }
+        }
         sendJson(res, 200, {
           ok: true,
           version: 1,
           upstream: resolved.upstream.origin,
+          upstreamUrl: formatUpstreamAddress(resolved.upstream),
+          editable: Boolean(configEditor),
           reachable,
+          retrieval,
+          settings: retrievalSettingsView(config?.retrieval, retrievalRuntime, resolved.upstream.origin),
+          provision: {
+            session,
+            knowledgeBases,
+            busy: provisionBusy,
+          },
           proxyHost: address.host,
           proxyPort: address.port,
           gatewayPath: CONFIG_PATH,

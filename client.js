@@ -1,11 +1,11 @@
 /**
- * Client half of @local/dsh-weknora-ui.
+ * Client half of dsh-weknora-ui.
  *
  * Registers a native DSH sidebar entry ("知识库") and the matching main-panel
  * key. The panel hosts the live WeKnora frontend through the Host gateway.
  */
 window.__ModuleLoader__.load({
-  id: '@local/dsh-weknora-ui',
+  id: 'dsh-weknora-ui',
   factory(require) {
     'use strict'
 
@@ -25,17 +25,167 @@ window.__ModuleLoader__.load({
       openTitle: '在浏览器新窗口打开 WeKnora',
       iframeTitle: 'WeKnora 知识库前端',
       loading: '正在载入 WeKnora…',
-      connecting: '正在连接本机 WeKnora 网关',
+      connecting: '正在连接 WeKnora 网关',
       slow: '仍在连接 WeKnora，请稍候…',
       retry: '重试',
       configErrorTitle: '无法打开 WeKnora 知识库',
       configErrorHint: '请确认 DeepSeek Harness 页面仍处于登录状态，然后重试。',
-      gatewayError: '本地 WeKnora 网关启动失败',
+      gatewayError: 'WeKnora 嵌入网关启动失败',
       gatewayHint: '另一个程序可能占用了代理端口，或插件配置中的地址无效。请检查插件配置后重新启用插件。',
       unreachableTitle: 'WeKnora 服务未响应',
-      unreachableHint: '本地网关已就绪，但无法连接上游 WeKnora。请确认 WeKnora 已启动（默认地址为 http://127.0.0.1:80），然后重试。',
+      unreachableHint: 'DSH 内的网关已就绪，但无法连接配置的 WeKnora 前端。请确认服务已启动且地址可访问（默认地址为 http://127.0.0.1:80），然后重试。',
       upstreamLabel: '上游地址：',
       noProxy: '未能获取可用的网关地址',
+      askKnowledge: '问知识库',
+      askTitleReady: '在输入框插入一条 WeKnora 知识库检索指令',
+      askTitleLoading: '正在检查 WeKnora 对话检索…',
+      askTitleUnavailable: 'WeKnora 对话检索暂不可用',
+      askTitleMisconfigured: 'WeKnora 检索配置有误，请检查插件设置',
+      askFailedShort: '请重试',
+      askInsertFailed: '未能插入输入框，请再试一次。',
+      askPrompt: '请先检索 WeKnora 知识库，再基于检索到的资料回答我的问题，并注明引用来源：\n',
+      retrievalReady: '对话检索已连接',
+      retrievalLoading: '正在检查检索…',
+      retrievalDisabled: '对话检索未启用',
+      retrievalNotConfigured: '检索待配置',
+      retrievalMisconfigured: '检索配置有误',
+      retrievalUnauthorized: '检索凭证无效',
+      retrievalUnreachable: '检索服务不可用',
+      retrievalError: '检索状态异常',
+      retrievalUnknown: '检索状态未知',
+      retrievalTipReady: '模型可在对话中调用 WeKnora 只读检索工具。',
+      retrievalTipLoading: '正在检查知识库检索工具是否可用。',
+      retrievalTipDisabled: '可正常浏览知识库；如需在对话中检索，请在插件配置中启用 retrieval。',
+      retrievalTipNotConfigured: '已启用对话检索，但尚未配置 API 凭据。',
+      retrievalTipMisconfigured: '对话检索配置未通过校验，请检查插件设置。',
+      retrievalTipUnauthorized: 'WeKnora 未接受当前 API 凭据，请检查密钥或权限。',
+      retrievalTipUnreachable: '无法连接 WeKnora 检索服务，请检查服务地址及运行状态。',
+      retrievalTipError: 'WeKnora 检索接口返回异常，请稍后重试或查看插件日志。',
+      configTitle: 'WeKnora 前端地址',
+      configDesc: '配置 DSH 内嵌面板加载的 WeKnora 地址。请填写可从运行 DeepSeek Harness 的设备访问的地址；保存后插件会自动重新加载。',
+      configLabel: '前端地址',
+      configPlaceholder: '例如 https://weknora.example.com 或 http://127.0.0.1:80',
+      configHint: '支持 http:// 或 https://，可包含部署的基础路径。这里只修改面板加载地址，不会改动已配置的对话检索工具。',
+      configLoading: '正在读取当前配置…',
+      configLoadFailed: '无法读取当前配置',
+      configRetry: '重试',
+      configSave: '保存',
+      configSaving: '正在保存…',
+      configSaved: '已保存，插件正在重新加载。新地址会在「知识库」面板生效；如未刷新，请重新进入「知识库」。',
+      configDirty: '有未保存的修改',
+      configUnchanged: '当前配置已是最新',
+      configUnavailable: '当前运行环境不支持在界面中修改此配置。请检查插件是否已启用，或编辑插件配置文件后重启。',
+      configInvalidUrl: '请输入完整的 http:// 或 https:// 地址。',
+      configInvalidCredentials: '地址中不能包含用户名或密码，请改用私有网络地址。',
+      configInvalidQuery: '前端地址不能包含 ? 查询参数或 # 片段。',
+      configSaveFailed: '保存失败，原地址仍然有效。请稍后重试或检查插件日志。',
+      configReloadHint: '保存会重新加载插件，已打开的 WeKnora 内嵌页面可能短暂断开。',
+      adminTag: '组织身份与检索设置',
+      adminStatusTitle: '对话检索与知识范围',
+      adminStatusDesc: '以下配置决定输入框的「问知识库」按钮、模型可调用的只读工具，以及回答前自动补充知识的范围。',
+      adminEnabled: '启用对话检索',
+      adminEnabledHint: '关闭后仅保留知识库页面，不向模型开放任何 WeKnora 工具。',
+      adminSessionChecking: '正在通过 DSH Host 检查 WeKnora 登录状态…',
+      adminSignedOut: '尚未检测到知识库页面登录',
+      adminSignedOutHint: '请先打开左侧「知识库」，在 WeKnora 内完成组织登录。验证令牌只保留在 DSH 后端内存里，不写入配置、日志或返回给浏览器。登录后点击重新检测。',
+      adminRecheck: '重新检测',
+      adminMember: '当前成员：',
+      adminWorkspace: '组织：',
+      adminRolePrefix: '角色：',
+      adminOwner: '组织所有者',
+      adminNeedOwner: '只有组织所有者可以自动开通托管密钥。你仍可使用已有 API Key 手动配置。',
+      adminLoginExpired: '登录状态已失效，请回到「知识库」重新登录。',
+      adminManagedTitle: '自动配置（推荐）',
+      adminManagedDesc: 'DSH 使用你当前在知识库页面登录的组织所有者身份，向嵌入的 WeKnora 服务创建一个专用 API Key。密钥只写入 DSH Host 的配置，不回传到浏览器。',
+      adminManagedScope: '最小权限：仅知识检索（retrieve）；无知识库管理、写入或模型问答权限。',
+      adminManagedName: '密钥名称：',
+      adminManagedKbHint: '未选择知识库时，该密钥可检索当前组织可见的全部知识库。',
+      adminConfirm: '我确认以组织所有者身份开通仅用于只读检索的托管密钥',
+      adminAuthorize: '自动开通只读检索',
+      adminReauthorize: '同步托管密钥范围',
+      adminAuthorizing: '正在配置…',
+      adminManagedActive: '已由 DSH 自动托管只读密钥',
+      adminManagedKeyName: '托管密钥',
+      adminManagedWorkspace: '所属组织',
+      adminRevokeConfirm: '我确认吊销 DSH 托管的密钥并清除已保存的凭证',
+      adminRevoke: '吊销托管密钥',
+      adminRevoking: '正在吊销…',
+      adminRevokeOnly: '只能吊销由本插件自动创建的密钥，不会操作手动填写的密钥。',
+      adminManualTitle: '手动 API Key',
+      adminManualDesc: '无法自动开通时，可在 WeKnora 的 API Key 页面创建仅含知识检索权限的密钥，再粘贴到下方。',
+      adminCredentialSaved: '已保存 API Key（出于安全考虑不会回显）',
+      adminCredentialMissing: '尚未保存 API Key',
+      adminCredentialManaged: '当前使用 DSH 托管密钥。如需改用手动 Key，请先吊销托管密钥。',
+      adminKeyLabel: 'WeKnora API Key',
+      adminKeyPlaceholderSaved: '已保存；留空保持不变，输入新值可替换',
+      adminKeyPlaceholder: '粘贴仅授权知识检索的 API Key',
+      adminKeyPlaceholderManaged: '由自动配置托管',
+      adminKeyHint: '密钥仅提交给 DSH Host，由后端使用 X-API-Key 调用配置的 WeKnora 服务。留空不会清除已保存的密钥。',
+      adminClear: '保存时清除已保存的手动 API Key',
+      adminBaseLabel: 'WeKnora 检索服务地址（可选）',
+      adminBaseHint: '留空时使用默认服务地址。填写时须为不含账号、查询参数或片段的 API 基地址；缺少 /api/v1 会自动补全。',
+      adminKbLabel: '允许检索的知识库范围',
+      adminKbHint: '只会向模型暴露所选知识库的检索结果。未登录时可保存手动 Key，然后在知识库页面登录以刷新列表。',
+      adminKbLoading: '正在等待登录后的知识库列表；留空表示允许访问凭据可见的全部知识库。',
+      adminKbNone: '当前没有可列出的知识库。留空表示允许访问该凭据可见的全部知识库。',
+      adminKbCount: '已选择 {selected} 个，当前发现 {visible} 个知识库。',
+      adminToolsLabel: '模型可使用的只读工具',
+      adminToolSearch: '检索片段',
+      adminToolRead: '读取整篇文档',
+      adminToolList: '列出知识库',
+      adminToolAsk: '模型问答（ask）',
+      adminToolsManagedHint: '托管密钥仅允许 retrieve，因此只能启用前三个只读工具；模型问答保持关闭。',
+      adminAutoLabel: '回答前自动补充知识摘录',
+      adminAutoHint: '开启后，每个实质性提问会先按当前范围自动检索一次。有界的原文摘录作为参考消息注入，不替换你的问题，也不代表最终答案。',
+      adminAutoMax: '自动检索返回上限',
+      adminAutoChunk: '单条摘录字符上限',
+      adminAdvanced: '高级检索参数',
+      adminMaxResults: '单次检索结果数（1–50）',
+      adminMaxChunk: '读取文档单段字符上限（100–8000）',
+      adminReqTimeout: '检索请求超时 ms（100–120000）',
+      adminChatTimeout: '模型问答超时 ms（100–600000）',
+      adminResourceUrls: '是否返回资源 URL',
+      adminPrefix: '工具名前缀',
+      adminAgentId: 'Agent ID（可选）',
+      adminTenantId: '租户 ID（可选）',
+      adminSave: '保存检索配置',
+      adminSaving: '正在保存…',
+      adminSaved: '已保存，插件正在重新加载。重新打开此页面可查看最新状态。',
+      adminDirty: '有未保存的修改',
+      adminUpstreamLabel: '内嵌知识库前端地址',
+      adminUpstreamHint: '只影响 DSH 中的知识库页面地址。托管密钥与创建它的服务绑定，更换地址前需先吊销托管密钥。',
+      adminInvalidNumber: '请检查数值范围与必填项。',
+      adminInvalidNoTool: '至少启用一个模型工具。',
+      adminInvalidManagedAsk: '托管密钥不支持模型问答，请取消该选项。',
+      adminInvalidManualManaged: '托管密钥由插件管理；请先吊销后再填写手动 Key。',
+      adminInvalidBaseUrl: '服务地址必须是不含账号、查询参数或片段的 http:// 或 https:// 地址。',
+      adminInvalidKb: '知识库 ID 无效：不能为空、包含控制字符或超过 128 个字符。',
+      adminInvalidPrefix: '工具名前缀只能包含小写字母、数字和下划线，且以字母开头，最长 32 个字符。',
+      adminInvalidId: 'Agent ID 或租户 ID 不能包含控制字符或超过 128 个字符。',
+      adminNeedEnable: '自动开通前请先在本页启用对话检索。',
+      adminNeedDefaultEndpoint: '自动开通要求检索服务地址留空，沿用与管理端相同的默认 WeKnora 端点。',
+      adminSessionExpired: 'WeKnora 登录已失效，请回到知识库重新登录。',
+      adminNotOwner: '只有组织所有者可以开通托管密钥，你仍可填写手动 API Key。',
+      adminManualPresent: '已存在手动保存的 API Key，插件不会覆盖它。可修改该 Key 的设置并保存。',
+      adminProvisionFailed: '自动开通失败，未保存托管密钥。请稍后重试或改用手动 API Key。',
+      adminRevokeFailed: '吊销失败，已保存的托管凭证尚未清除。请确认登录状态后重试。',
+      adminKeyMismatch: '远端密钥与托管记录不一致，未执行删除。请到 WeKnora 控制台核实。',
+      adminBusy: '另一个密钥操作正在进行，请稍候。',
+      adminManageDone: '托管密钥已就绪，相关检索配置已保存。',
+      adminRevokeDone: '托管密钥已吊销，已保存的托管凭证已清除。',
+      adminNoWorkspace: '尚未检测到组织工作区，请确认已登录组织账号。',
+      adminSavedRestart: '已保存。插件正在重载，请稍后重新打开本页。',
+      adminNoKbSelected: '当前未限制知识库：允许检索该凭据可见的全部知识库。',
+      adminShowAdvanced: '展开高级参数',
+      adminManualOpen: '使用已有 API Key 手动配置',
+      adminManagedProgress: '正在向 WeKnora 申请最小权限密钥并保存到 DSH 配置…',
+      adminRotateHint: '如果现有托管密钥已失效或被手动撤销，再次点击会自动轮换：创建新密钥并替换已保存的凭证。',
+      configManagedLocked: '托管密钥仍处于启用状态，不能更换服务地址。请先吊销托管密钥。',
+      adminInvalidApiKey: 'API Key 须为 8–4096 个可打印 ASCII 字符，且不能包含空格。',
+      adminInvalidScope: '知识库范围无效，最多选择 500 个。',
+      adminInvalidInteger: '请填写有效整数，并确保自动摘录上限不超过对应的总上限。',
+      adminUnknownKb: '当前未列出的知识库（保留原有范围）；取消勾选可移除',
+      adminNoCredential: '未保存检索凭据，输入框不会开放知识工具。',
     }
 
     const EN = {
@@ -48,7 +198,7 @@ window.__ModuleLoader__.load({
       openTitle: 'Open WeKnora in a new browser window',
       iframeTitle: 'WeKnora knowledge base',
       loading: 'Loading WeKnora…',
-      connecting: 'Connecting to the local WeKnora gateway',
+      connecting: 'Connecting to the WeKnora gateway',
       slow: 'Still connecting to WeKnora. Please wait…',
       retry: 'Retry',
       configErrorTitle: 'WeKnora knowledge base could not be opened',
@@ -56,9 +206,159 @@ window.__ModuleLoader__.load({
       gatewayError: 'The local WeKnora gateway could not start',
       gatewayHint: 'Another program may be using the proxy port, or the configured address is invalid. Check the plugin configuration and enable the plugin again.',
       unreachableTitle: 'WeKnora is not responding',
-      unreachableHint: 'The local gateway is ready, but it cannot reach the upstream WeKnora service. Start WeKnora (the default address is http://127.0.0.1:80), then retry.',
+      unreachableHint: 'The gateway inside DSH is ready, but it cannot reach the configured WeKnora frontend. Check that the service is running and reachable (the default is http://127.0.0.1:80), then retry.',
       upstreamLabel: 'Upstream address: ',
       noProxy: 'No usable gateway address was returned',
+      askKnowledge: 'Ask knowledge',
+      askTitleReady: 'Insert a WeKnora knowledge retrieval prompt into the input',
+      askTitleLoading: 'Checking WeKnora conversational retrieval…',
+      askTitleUnavailable: 'WeKnora conversational retrieval is unavailable',
+      askTitleMisconfigured: 'WeKnora retrieval is misconfigured. Check the plugin settings',
+      askFailedShort: 'Retry',
+      askInsertFailed: 'Could not insert into the input. Please try again.',
+      askPrompt: 'Search the WeKnora knowledge base first, then answer my question using the retrieved material and cite the sources:\n',
+      retrievalReady: 'Chat retrieval connected',
+      retrievalLoading: 'Checking retrieval…',
+      retrievalDisabled: 'Chat retrieval off',
+      retrievalNotConfigured: 'Retrieval needs setup',
+      retrievalMisconfigured: 'Retrieval misconfigured',
+      retrievalUnauthorized: 'Retrieval credential rejected',
+      retrievalUnreachable: 'Retrieval service offline',
+      retrievalError: 'Retrieval error',
+      retrievalUnknown: 'Retrieval status unknown',
+      retrievalTipReady: 'The model can call WeKnora read-only retrieval tools in this conversation.',
+      retrievalTipLoading: 'Checking whether the knowledge base retrieval tools are available.',
+      retrievalTipDisabled: 'Browsing works normally. Enable retrieval in the plugin configuration to use the knowledge base in chat.',
+      retrievalTipNotConfigured: 'Conversational retrieval is enabled, but no API credential has been configured.',
+      retrievalTipMisconfigured: 'The retrieval configuration did not pass validation. Check the plugin settings.',
+      retrievalTipUnauthorized: 'WeKnora rejected the current API credential. Check the key and its permissions.',
+      retrievalTipUnreachable: 'The WeKnora retrieval service cannot be reached. Check its address and status.',
+      retrievalTipError: 'The WeKnora retrieval API returned an error. Retry later or inspect the plugin logs.',
+      configTitle: 'WeKnora frontend address',
+      configDesc: 'Set the WeKnora address loaded in the embedded DSH panel. Use an address reachable from the device running DeepSeek Harness. Saving reloads the plugin automatically.',
+      configLabel: 'Frontend address',
+      configPlaceholder: 'e.g. https://weknora.example.com or http://127.0.0.1:80',
+      configHint: 'Use http:// or https://, optionally with a deployment base path. This only changes the embedded frontend, not the configured chat retrieval tools.',
+      configLoading: 'Loading the current configuration…',
+      configLoadFailed: 'Could not load the current configuration',
+      configRetry: 'Retry',
+      configSave: 'Save',
+      configSaving: 'Saving…',
+      configSaved: 'Saved. The plugin is reloading. The new address will be used by the Knowledge panel; reopen it if it has not refreshed.',
+      configDirty: 'Unsaved changes',
+      configUnchanged: 'The configuration is already up to date',
+      configUnavailable: 'This runtime cannot change the setting from the UI. Check that the plugin is enabled, or edit the plugin configuration and restart.',
+      configInvalidUrl: 'Enter a complete http:// or https:// address.',
+      configInvalidCredentials: 'The address must not include a username or password. Use a private network address instead.',
+      configInvalidQuery: 'The frontend address must not contain a ? query string or # fragment.',
+      configSaveFailed: 'The save failed; the previous address is still in use. Retry or inspect the plugin logs.',
+      configReloadHint: 'Saving reloads the plugin. An already open embedded WeKnora page may disconnect briefly.',
+      adminTag: 'Workspace identity and retrieval settings',
+      adminStatusTitle: 'Conversational retrieval and knowledge scope',
+      adminStatusDesc: 'These settings control the Ask knowledge composer button, which read-only tools the model can call, and what is automatically added before an answer.',
+      adminEnabled: 'Enable conversational retrieval',
+      adminEnabledHint: 'When off, only the knowledge page remains available; no WeKnora tools are exposed to the model.',
+      adminSessionChecking: 'Checking your WeKnora login through the DSH Host…',
+      adminSignedOut: 'No login detected from the knowledge page',
+      adminSignedOutHint: 'Open Knowledge on the left and complete workspace sign-in in WeKnora first. The verification token stays in DSH backend memory only; it is never written to config, logs, or returned to the browser. Recheck after signing in.',
+      adminRecheck: 'Check again',
+      adminMember: 'Member: ',
+      adminWorkspace: 'Workspace: ',
+      adminRolePrefix: 'Role: ',
+      adminOwner: 'Workspace owner',
+      adminNeedOwner: 'Only a workspace owner can provision a managed key automatically. You can still configure an existing API key manually.',
+      adminLoginExpired: 'Your login has expired. Return to Knowledge and sign in again.',
+      adminManagedTitle: 'Automatic setup (recommended)',
+      adminManagedDesc: 'DSH uses the workspace-owner identity you signed in with on the Knowledge page to create a dedicated API key in the embedded WeKnora service. The key is written only into the DSH Host configuration and is never sent back to the browser.',
+      adminManagedScope: 'Least privilege: retrieval only (retrieve); no knowledge-base management, write, or model-question permissions.',
+      adminManagedName: 'Key name: ',
+      adminManagedKbHint: 'With no knowledge bases selected, the key can search every knowledge base visible to this workspace.',
+      adminConfirm: 'I confirm provisioning a read-only managed key as the workspace owner',
+      adminAuthorize: 'Provision read-only retrieval',
+      adminReauthorize: 'Sync managed key scope',
+      adminAuthorizing: 'Configuring…',
+      adminManagedActive: 'DSH manages this read-only retrieval key',
+      adminManagedKeyName: 'Managed key',
+      adminManagedWorkspace: 'Workspace',
+      adminRevokeConfirm: 'I confirm revoking the DSH-managed key and clearing the saved credential',
+      adminRevoke: 'Revoke managed key',
+      adminRevoking: 'Revoking…',
+      adminRevokeOnly: 'Only keys created automatically by this plugin can be revoked here. Manually entered keys are never touched.',
+      adminManualTitle: 'Manual API key',
+      adminManualDesc: 'If automatic setup is unavailable, create a key with retrieval-only permissions on WeKnora’s API keys page and paste it below.',
+      adminCredentialSaved: 'An API key is saved (never displayed again)',
+      adminCredentialMissing: 'No API key saved yet',
+      adminCredentialManaged: 'A DSH-managed key is active. Revoke it first to switch to a manual key.',
+      adminKeyLabel: 'WeKnora API key',
+      adminKeyPlaceholderSaved: 'Saved; leave blank to keep it, or enter a replacement',
+      adminKeyPlaceholder: 'Paste a knowledge-retrieval-only API key',
+      adminKeyPlaceholderManaged: 'Managed automatically',
+      adminKeyHint: 'The key is sent only to the DSH Host, which calls the configured WeKnora service with X-API-Key. Leaving it blank keeps the saved key.',
+      adminClear: 'Clear the saved manual API key when saving',
+      adminBaseLabel: 'WeKnora retrieval service URL (optional)',
+      adminBaseHint: 'Leave blank to use the default service. A custom address must be an API base without user info, query, or fragment; /api/v1 is appended when missing.',
+      adminKbLabel: 'Knowledge bases this configuration may search',
+      adminKbHint: 'The model can only see results from the selected knowledge bases. Sign in on the Knowledge page to refresh this list; a manual key can be saved before signing in.',
+      adminKbLoading: 'Waiting for the signed-in knowledge base list. Leaving this empty allows all knowledge bases visible to the credential.',
+      adminKbNone: 'No knowledge bases are currently listed. Leaving this empty allows all knowledge bases visible to the credential.',
+      adminKbCount: 'Selected {selected}; {visible} currently discovered.',
+      adminToolsLabel: 'Read-only tools available to the model',
+      adminToolSearch: 'Search passages',
+      adminToolRead: 'Read a whole document',
+      adminToolList: 'List knowledge bases',
+      adminToolAsk: 'Model Q&A (ask)',
+      adminToolsManagedHint: 'Managed keys only allow retrieve, so only the first three read-only tools can be enabled; model Q&A stays off.',
+      adminAutoLabel: 'Add knowledge excerpts before an answer',
+      adminAutoHint: 'When enabled, each substantive question triggers one automatic search within this scope. Bounded original excerpts are injected as a reference message; your question is not replaced and the excerpts are not a final answer.',
+      adminAutoMax: 'Automatic search result limit',
+      adminAutoChunk: 'Characters per excerpt',
+      adminAdvanced: 'Advanced retrieval parameters',
+      adminMaxResults: 'Search results per call (1–50)',
+      adminMaxChunk: 'Characters per document read section (100–8000)',
+      adminReqTimeout: 'Retrieval request timeout, ms (100–120000)',
+      adminChatTimeout: 'Model Q&A timeout, ms (100–600000)',
+      adminResourceUrls: 'Return resource URLs',
+      adminPrefix: 'Tool-name prefix',
+      adminAgentId: 'Agent ID (optional)',
+      adminTenantId: 'Tenant ID (optional)',
+      adminSave: 'Save retrieval settings',
+      adminSaving: 'Saving…',
+      adminSaved: 'Saved. The plugin is reloading; reopen this page to see the latest state.',
+      adminDirty: 'Unsaved changes',
+      adminUpstreamLabel: 'Embedded knowledge frontend URL',
+      adminUpstreamHint: 'Only changes the knowledge page loaded inside DSH. A managed key is bound to the service that created it; revoke it before switching services.',
+      adminInvalidNumber: 'Check the numeric ranges and required fields.',
+      adminInvalidNoTool: 'Enable at least one model tool.',
+      adminInvalidManagedAsk: 'Managed keys do not support model Q&A. Clear that option.',
+      adminInvalidManualManaged: 'The managed key is plugin-controlled. Revoke it before entering a manual key.',
+      adminInvalidBaseUrl: 'The service URL must use http:// or https:// and have no user info, query, or fragment.',
+      adminInvalidKb: 'Knowledge base IDs must be non-empty, have no control characters, and be at most 128 characters.',
+      adminInvalidPrefix: 'The tool-name prefix must start with a lowercase letter and contain only lowercase letters, digits, or underscores (max 32).',
+      adminInvalidId: 'Agent ID and tenant ID must contain no control characters and be at most 128 characters.',
+      adminNeedEnable: 'Enable conversational retrieval on this page before provisioning.',
+      adminNeedDefaultEndpoint: 'Automatic provisioning requires a blank retrieval service URL so it uses the same default WeKnora endpoint as the admin API.',
+      adminSessionExpired: 'Your WeKnora login has expired. Return to Knowledge and sign in again.',
+      adminNotOwner: 'Only a workspace owner can provision a managed key. You can still enter a manual API key.',
+      adminManualPresent: 'A manually saved API key already exists and will not be overwritten. You can edit its retrieval settings and save.',
+      adminProvisionFailed: 'Automatic provisioning failed; no managed key was saved. Retry or use a manual API key.',
+      adminRevokeFailed: 'Revocation failed and the saved managed credential has not been cleared. Confirm your login and retry.',
+      adminKeyMismatch: 'The remote key does not match the managed record, so nothing was deleted. Verify it in the WeKnora console.',
+      adminBusy: 'Another key operation is in progress. Please wait.',
+      adminManageDone: 'The managed key is ready and the retrieval settings were saved.',
+      adminRevokeDone: 'The managed key was revoked and the saved credential was cleared.',
+      adminNoWorkspace: 'No workspace was detected. Confirm that you signed in with a workspace account.',
+      adminSavedRestart: 'Saved. The plugin is reloading; reopen this page shortly.',
+      adminNoKbSelected: 'All knowledge bases visible to the credential are allowed when no scope is selected.',
+      adminShowAdvanced: 'Show advanced parameters',
+      adminManualOpen: 'Use an existing API key manually',
+      adminManagedProgress: 'Requesting a least-privilege key from WeKnora and saving it locally…',
+      adminRotateHint: 'If the managed key was revoked manually or is invalid, click again to rotate: a new key is created and the saved credential replaced.',
+      configManagedLocked: 'The managed key is still configured, so the service URL cannot be changed. Revoke the managed key first.',
+      adminInvalidApiKey: 'The API key must be 8–4096 printable ASCII characters with no spaces.',
+      adminInvalidScope: 'The knowledge base scope is invalid or exceeds 500 entries.',
+      adminInvalidInteger: 'Enter valid integers and keep automatic excerpt limits within their corresponding total limits.',
+      adminUnknownKb: 'Knowledge base not currently listed (kept from saved scope); uncheck to remove',
+      adminNoCredential: 'No retrieval credential is saved; knowledge tools are not exposed.',
     }
 
     const defaultTranslate = (key) => ZH[key] || key
@@ -147,6 +447,304 @@ window.__ModuleLoader__.load({
       return `http://${host}:${port}/`
     }
 
+    /**
+     * Validate the address in the plugin settings form before sending it to
+     * the Host. Returns a translated-message key instead of echoing arbitrary
+     * input back into the UI.
+     */
+    function validateFrontendAddress(value) {
+      const address = typeof value === 'string' ? value.trim() : ''
+      if (address === '') return { ok: false, key: 'configInvalidUrl' }
+      let parsed
+      try {
+        parsed = new URL(address)
+      } catch {
+        return { ok: false, key: 'configInvalidUrl' }
+      }
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+        return { ok: false, key: 'configInvalidUrl' }
+      }
+      if (parsed.username || parsed.password) {
+        return { ok: false, key: 'configInvalidCredentials' }
+      }
+      if (parsed.search || parsed.hash) {
+        return { ok: false, key: 'configInvalidQuery' }
+      }
+      return { ok: true, value: address }
+    }
+
+    const CONFIG_SAVE_ERROR_KEYS = Object.freeze({
+      invalid_upstream: 'configInvalidUrl',
+      credentials_forbidden: 'configInvalidCredentials',
+      query_forbidden: 'configInvalidQuery',
+      config_unavailable: 'configUnavailable',
+      save_failed: 'configSaveFailed',
+      invalid_request: 'configSaveFailed',
+      invalid_settings: 'adminInvalidNumber',
+      invalid_api_key: 'adminInvalidApiKey',
+      invalid_enabled: 'adminInvalidNumber',
+      invalid_tools: 'adminInvalidNoTool',
+      no_tools: 'adminInvalidNoTool',
+      managed_readonly_tools: 'adminInvalidManagedAsk',
+      managed_credential_locked: 'adminInvalidManualManaged',
+      managed_revoke_required: 'adminInvalidManualManaged',
+      invalid_base_url: 'adminInvalidBaseUrl',
+      base_url_credentials_forbidden: 'adminInvalidBaseUrl',
+      invalid_scope: 'adminInvalidScope',
+      invalid_max_results: 'adminInvalidInteger',
+      invalid_max_chunk_chars: 'adminInvalidInteger',
+      invalid_timeout: 'adminInvalidInteger',
+      invalid_resource_urls: 'adminInvalidInteger',
+      invalid_tool_prefix: 'adminInvalidPrefix',
+      invalid_agent_id: 'adminInvalidId',
+      invalid_tenant_id: 'adminInvalidId',
+      invalid_auto: 'adminInvalidNumber',
+      enable_required: 'adminNeedEnable',
+      managed_requires_default_endpoint: 'adminNeedDefaultEndpoint',
+      session_expired: 'adminSessionExpired',
+      not_authenticated: 'adminSignedOut',
+      not_owner: 'adminNeedOwner',
+      no_workspace: 'adminNoWorkspace',
+      manual_credential_present: 'adminManualPresent',
+      managed_upstream_locked: 'configManagedLocked',
+      provision_busy: 'adminBusy',
+      not_managed: 'adminRevokeFailed',
+      key_mismatch: 'adminKeyMismatch',
+      not_found: 'adminRevokeFailed',
+      unreachable: 'adminProvisionFailed',
+      unreachable_timeout: 'adminProvisionFailed',
+      invalid_response: 'adminProvisionFailed',
+      api_error: 'adminProvisionFailed',
+      provision_failed: 'adminProvisionFailed',
+      revoke_failed: 'adminRevokeFailed',
+    })
+
+    const record = (value) => value !== null && typeof value === 'object' && !Array.isArray(value)
+    const boundedInt = (value, fallback, min, max) =>
+      Number.isInteger(value) && value >= min && value <= max ? value : fallback
+    const safeString = (value, max = 256) => typeof value === 'string' ? value.slice(0, max) : ''
+
+    /**
+     * Browser-side whitelist of what the settings panel may observe. The host
+     * already strips credentials; this second boundary guarantees that a
+     * future host field named apiKey/token still cannot reach DOM state.
+     */
+    function normalizeAdminSnapshot(data, responseOk = true) {
+      if (!responseOk || !record(data) || data.ok !== true) return null
+      const raw = record(data.settings) ? data.settings : {}
+      const rawTools = record(raw.tools) ? raw.tools : {}
+      const rawAuto = record(raw.auto) ? raw.auto : {}
+      const rawManaged = record(raw.managed) ? raw.managed : null
+      const maxResults = boundedInt(raw.maxResults, 8, 1, 50)
+      const maxChunkChars = boundedInt(raw.maxChunkChars, 1200, 100, 8000)
+      const requestTimeoutMs = boundedInt(raw.requestTimeoutMs, 30000, 100, 120000)
+      const chatTimeoutMs = boundedInt(raw.chatTimeoutMs, 300000, 100, 600000)
+      const settings = {
+        enabled: raw.enabled === true,
+        baseUrl: safeString(raw.baseUrl, 2048),
+        credentialSaved: raw.credentialSaved === true,
+        managedCredential: raw.managedCredential === true,
+        managed: rawManaged ? {
+          name: safeString(rawManaged.name, 140),
+          workspaceName: safeString(rawManaged.workspaceName, 100),
+          createdAt: safeString(rawManaged.createdAt, 40),
+        } : null,
+        tools: {
+          listKnowledgeBases: rawTools.listKnowledgeBases !== false,
+          search: rawTools.search !== false,
+          readDocument: rawTools.readDocument !== false,
+          ask: rawTools.ask === true,
+        },
+        knowledgeBaseIds: Array.isArray(raw.knowledgeBaseIds)
+          ? [...new Set(raw.knowledgeBaseIds.filter((entry) => typeof entry === 'string' && entry.length <= 128))].slice(0, 500)
+          : [],
+        maxResults,
+        maxChunkChars,
+        requestTimeoutMs,
+        chatTimeoutMs,
+        resourceUrls: raw.resourceUrls === 'public' ? 'public' : 'handle',
+        toolPrefix: /^[a-z][a-z0-9_]{0,31}$/.test(raw.toolPrefix) ? raw.toolPrefix : 'weknora',
+        agentId: safeString(raw.agentId, 128),
+        tenantId: safeString(raw.tenantId, 128),
+        auto: {
+          enabled: rawAuto.enabled === true,
+          maxResults: boundedInt(rawAuto.maxResults, Math.min(4, maxResults), 1, maxResults),
+          maxChunkChars: boundedInt(rawAuto.maxChunkChars, Math.min(1200, maxChunkChars), 100, maxChunkChars),
+          timeoutMs: boundedInt(rawAuto.timeoutMs, Math.min(8000, requestTimeoutMs), 50, requestTimeoutMs),
+          minQueryChars: boundedInt(rawAuto.minQueryChars, 4, 1, 100),
+        },
+        effectiveBaseUrl: safeString(raw.effectiveBaseUrl, 2048),
+      }
+      const provision = record(data.provision) ? data.provision : {}
+      const rawSession = record(provision.session) ? provision.session : {}
+      const rawUser = record(rawSession.user) ? rawSession.user : {}
+      const rawWorkspace = record(rawSession.workspace) ? rawSession.workspace : {}
+      const session = {
+        authenticated: rawSession.authenticated === true,
+        workspaceRequired: rawSession.workspaceRequired === true,
+        user: { username: safeString(rawUser.username, 100), email: safeString(rawUser.email, 200) },
+        workspace: {
+          id: safeString(rawWorkspace.id, 80),
+          name: safeString(rawWorkspace.name, 100),
+          role: ['owner', 'admin', 'member', 'viewer', 'unknown'].includes(rawWorkspace.role) ? rawWorkspace.role : 'unknown',
+          canProvision: rawWorkspace.canProvision === true,
+        },
+      }
+      const knowledgeBases = Array.isArray(provision.knowledgeBases)
+        ? provision.knowledgeBases.filter(record).map((base) => ({
+            id: safeString(base.id, 64),
+            name: safeString(base.name, 100),
+            description: safeString(base.description, 320),
+            type: safeString(base.type, 32),
+          })).filter((base) => base.id !== '').slice(0, 500)
+        : []
+      return {
+        editable: data.editable === true,
+        upstreamUrl: safeString(data.upstreamUrl, 2048),
+        settings,
+        provision: { session, knowledgeBases, busy: provision.busy === true },
+      }
+    }
+
+    function adminFormFromSettings(settings) {
+      const value = record(settings) ? settings : {}
+      const tools = record(value.tools) ? value.tools : {}
+      const auto = record(value.auto) ? value.auto : {}
+      return {
+        enabled: value.enabled === true,
+        baseUrl: typeof value.baseUrl === 'string' ? value.baseUrl : '',
+        apiKey: '',
+        clearCredential: false,
+        tools: {
+          search: tools.search !== false,
+          readDocument: tools.readDocument !== false,
+          listKnowledgeBases: tools.listKnowledgeBases !== false,
+          ask: tools.ask === true,
+        },
+        knowledgeBaseIds: Array.isArray(value.knowledgeBaseIds) ? [...value.knowledgeBaseIds] : [],
+        maxResults: String(boundedInt(value.maxResults, 8, 1, 50)),
+        maxChunkChars: String(boundedInt(value.maxChunkChars, 1200, 100, 8000)),
+        requestTimeoutMs: String(boundedInt(value.requestTimeoutMs, 30000, 100, 120000)),
+        chatTimeoutMs: String(boundedInt(value.chatTimeoutMs, 300000, 100, 600000)),
+        resourceUrls: value.resourceUrls === 'public' ? 'public' : 'handle',
+        toolPrefix: typeof value.toolPrefix === 'string' && value.toolPrefix ? value.toolPrefix : 'weknora',
+        agentId: typeof value.agentId === 'string' ? value.agentId : '',
+        tenantId: typeof value.tenantId === 'string' ? value.tenantId : '',
+        auto: {
+          enabled: auto.enabled === true,
+          maxResults: String(boundedInt(auto.maxResults, 4, 1, 50)),
+          maxChunkChars: String(boundedInt(auto.maxChunkChars, 1200, 100, 8000)),
+          timeoutMs: String(boundedInt(auto.timeoutMs, 8000, 50, 120000)),
+          minQueryChars: String(boundedInt(auto.minQueryChars, 4, 1, 100)),
+        },
+      }
+    }
+
+    function adminFormSignature(form, managedCredential) {
+      return JSON.stringify({ ...form, apiKey: form.apiKey ? 'draft' : '', managedCredential: Boolean(managedCredential) })
+    }
+
+    function validateAdminForm(form, options = {}) {
+      const tools = form?.tools || {}
+      if (!Object.values(tools).some((enabled) => enabled === true)) return { ok: false, key: 'adminInvalidNoTool' }
+      if ((options.managedCredential || options.forProvision) && tools.ask === true) {
+        return { ok: false, key: 'adminInvalidManagedAsk' }
+      }
+      if (options.forProvision && form.enabled !== true) return { ok: false, key: 'adminNeedEnable' }
+      if (options.forProvision && String(form.baseUrl || '').trim() !== '') return { ok: false, key: 'adminNeedDefaultEndpoint' }
+      if (options.managedCredential && String(form.apiKey || '').trim() !== '') return { ok: false, key: 'adminInvalidManualManaged' }
+      if (!options.managedCredential && String(form.apiKey || '').trim() !== '') {
+        const key = form.apiKey.trim()
+        if (key.length < 8 || key.length > 4096 || !/^[\x21-\x7E]+$/.test(key)) return { ok: false, key: 'adminInvalidApiKey' }
+      }
+      const base = String(form.baseUrl || '').trim()
+      if (base !== '') {
+        let parsed
+        try { parsed = new URL(base) } catch { return { ok: false, key: 'adminInvalidBaseUrl' } }
+        if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return { ok: false, key: 'adminInvalidBaseUrl' }
+        if (parsed.username || parsed.password || parsed.search || parsed.hash) return { ok: false, key: 'adminInvalidBaseUrl' }
+      }
+      if (!Array.isArray(form.knowledgeBaseIds) || form.knowledgeBaseIds.length > 500) return { ok: false, key: 'adminInvalidScope' }
+      if (form.knowledgeBaseIds.some((id) => typeof id !== 'string' || id.trim() === '' || id.length > 128 || /[\u0000-\u001F\u007F]/.test(id))) {
+        return { ok: false, key: 'adminInvalidKb' }
+      }
+      const int = (value) => {
+        const text = String(value ?? '').trim()
+        return /^\d+$/.test(text) ? Number(text) : NaN
+      }
+      const maxResults = int(form.maxResults)
+      const maxChunkChars = int(form.maxChunkChars)
+      const requestTimeoutMs = int(form.requestTimeoutMs)
+      const chatTimeoutMs = int(form.chatTimeoutMs)
+      if (!(maxResults >= 1 && maxResults <= 50 && maxChunkChars >= 100 && maxChunkChars <= 8000
+        && requestTimeoutMs >= 100 && requestTimeoutMs <= 120000 && chatTimeoutMs >= 100 && chatTimeoutMs <= 600000)) {
+        return { ok: false, key: 'adminInvalidInteger' }
+      }
+      if (!/^[a-z][a-z0-9_]{0,31}$/.test(form.toolPrefix)) return { ok: false, key: 'adminInvalidPrefix' }
+      for (const id of [form.agentId, form.tenantId]) {
+        if (String(id || '').trim().length > 128 || /[\u0000-\u001F\u007F]/.test(id || '')) return { ok: false, key: 'adminInvalidId' }
+      }
+      const auto = form.auto || {}
+      if (auto.enabled) {
+        const autoMax = int(auto.maxResults)
+        const autoChunk = int(auto.maxChunkChars)
+        const autoTimeout = int(auto.timeoutMs)
+        const minQueryChars = int(auto.minQueryChars)
+        if (!(autoMax >= 1 && autoMax <= maxResults && autoChunk >= 100 && autoChunk <= maxChunkChars
+          && autoTimeout >= 50 && autoTimeout <= requestTimeoutMs && minQueryChars >= 1 && minQueryChars <= 100)) {
+          return { ok: false, key: 'adminInvalidInteger' }
+        }
+      }
+      return { ok: true }
+    }
+
+    /**
+     * Build the explicitly enumerated PUT/POST payload. Unsaved API keys are
+     * never included for managed credentials, and omission preserves a key
+     * already stored in the Host profile.
+     */
+    function buildAdminRequestPayload(form, options = {}) {
+      const managed = options.managedCredential === true
+      const key = managed ? '' : String(form.apiKey || '').trim()
+      const baseUrl = String(form.baseUrl || '').trim()
+      const id = (value) => String(value ?? '').trim()
+      const retrieval = {
+        enabled: form.enabled === true,
+        tools: { ...form.tools },
+        knowledgeBaseIds: [...new Set(form.knowledgeBaseIds.map(id).filter(Boolean))].slice(0, 500),
+        maxResults: Number(id(form.maxResults)),
+        maxChunkChars: Number(id(form.maxChunkChars)),
+        requestTimeoutMs: Number(id(form.requestTimeoutMs)),
+        chatTimeoutMs: Number(id(form.chatTimeoutMs)),
+        resourceUrls: form.resourceUrls === 'public' ? 'public' : 'handle',
+        toolPrefix: id(form.toolPrefix),
+        auto: form.auto?.enabled === true ? {
+          enabled: true,
+          maxResults: Number(id(form.auto.maxResults)),
+          maxChunkChars: Number(id(form.auto.maxChunkChars)),
+          timeoutMs: Number(id(form.auto.timeoutMs)),
+          minQueryChars: Number(id(form.auto.minQueryChars) || '4'),
+        } : { enabled: false },
+      }
+      if (key !== '') retrieval.apiKey = key
+      else if (!managed && form.clearCredential === true) retrieval.clearCredential = true
+      if (baseUrl !== '') retrieval.baseUrl = baseUrl
+      for (const field of ['agentId', 'tenantId']) {
+        const value = id(form[field])
+        if (value !== '') retrieval[field] = value
+      }
+      if (options.includeUpstream === true) {
+        return { upstream: id(form.upstream), retrieval }
+      }
+      return { retrieval }
+    }
+
+    function adminErrorKey(code, fallback = 'configSaveFailed') {
+      return Object.prototype.hasOwnProperty.call(CONFIG_SAVE_ERROR_KEYS, code)
+        ? CONFIG_SAVE_ERROR_KEYS[code]
+        : fallback
+    }
+
     const CSS = `
 .dsh-weknora-panel {
   height: 100%;
@@ -205,6 +803,48 @@ window.__ModuleLoader__.load({
   font-size: 11px;
   line-height: 1.4;
   white-space: nowrap;
+}
+.dsh-weknora-retrieval {
+  flex: 0 1 auto;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 11px;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+.dsh-weknora-retrieval-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dsh-weknora-retrieval-dot {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  box-sizing: border-box;
+  border-radius: 50%;
+  background: var(--dsw-alias-label-secondary);
+}
+.dsh-weknora-retrieval.is-ready .dsh-weknora-retrieval-dot {
+  background: var(--dsw-alias-state-success-primary, #1a9b65);
+}
+.dsh-weknora-retrieval.is-loading .dsh-weknora-retrieval-dot {
+  background: transparent;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-top-color: var(--dsw-alias-brand-primary);
+  animation: dsh-weknora-spin .8s linear infinite;
+}
+.dsh-weknora-retrieval.is-disabled .dsh-weknora-retrieval-dot {
+  background: #8a94a3;
+}
+.dsh-weknora-retrieval.is-warning .dsh-weknora-retrieval-dot {
+  background: #c88719;
+}
+.dsh-weknora-retrieval.is-error .dsh-weknora-retrieval-dot {
+  background: var(--dsw-alias-state-error-primary, #d1453b);
 }
 .dsh-weknora-actions {
   flex: none;
@@ -331,6 +971,575 @@ window.__ModuleLoader__.load({
 }
 `
 
+    const ASK_CSS = `
+.dsh-weknora-ask {
+  height: 28px;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 0 9px;
+  margin: 0;
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: 7px;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color .15s ease, color .15s ease, border-color .15s ease;
+}
+.dsh-weknora-ask:hover:not(:disabled) {
+  background: var(--dsw-alias-bg-layer-2);
+  border-color: var(--dsw-alias-border-l2);
+  color: var(--dsw-alias-label-primary);
+}
+.dsh-weknora-ask:focus-visible {
+  outline: 2px solid var(--dsw-alias-brand-primary);
+  outline-offset: 1px;
+}
+.dsh-weknora-ask.is-ready {
+  color: var(--dsw-alias-label-primary);
+  border-color: var(--dsw-alias-border-l2);
+}
+.dsh-weknora-ask:disabled {
+  opacity: .55;
+  cursor: not-allowed;
+}
+.dsh-weknora-ask.is-failed {
+  color: var(--dsw-alias-state-error-primary);
+  border-color: var(--dsw-alias-state-error-primary);
+}
+@media (prefers-reduced-motion: reduce) {
+  .dsh-weknora-ask { transition: none; }
+}
+`
+
+    const CONFIG_CSS = `
+.dsh-weknora-config {
+  margin: 14px 0 0;
+  padding: 16px;
+  box-sizing: border-box;
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: 10px;
+  background: var(--dsw-alias-bg-base);
+  color: var(--dsw-alias-label-primary);
+  font-family: inherit;
+  text-align: left;
+}
+.dsh-weknora-config-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.dsh-weknora-config-title {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  font-weight: 600;
+  color: var(--dsw-alias-label-primary);
+}
+.dsh-weknora-config-current {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 55%;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--dsw-alias-bg-layer-2);
+  color: var(--dsw-alias-label-secondary);
+  font-size: 11px;
+  line-height: 1.5;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dsh-weknora-config-desc {
+  margin: 4px 0 0;
+  font-size: 12px;
+  line-height: 1.65;
+  color: var(--dsw-alias-label-secondary);
+}
+.dsh-weknora-config-form {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  margin-top: 14px;
+}
+.dsh-weknora-config-field {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.dsh-weknora-config-label {
+  font-size: 12px;
+  line-height: 1.4;
+  font-weight: 600;
+  color: var(--dsw-alias-label-primary);
+}
+.dsh-weknora-config-input {
+  width: 100%;
+  height: 36px;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0 11px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 8px;
+  background: var(--dsw-alias-bg-base);
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 13px;
+  line-height: 34px;
+  transition: border-color .15s ease;
+}
+.dsh-weknora-config-input::placeholder { color: var(--dsw-alias-label-secondary); opacity: .78; }
+.dsh-weknora-config-input:hover:not(:disabled) { border-color: var(--dsw-alias-brand-primary); }
+.dsh-weknora-config-input:focus-visible {
+  border-color: var(--dsw-alias-brand-primary);
+  outline: 2px solid var(--dsw-alias-brand-primary);
+  outline-offset: 1px;
+}
+.dsh-weknora-config-input:disabled { opacity: .6; cursor: not-allowed; }
+.dsh-weknora-config-save {
+  flex: none;
+  height: 36px;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0 18px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: var(--dsw-alias-brand-primary);
+  color: var(--dsw-alias-bg-base);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 34px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: opacity .15s ease;
+}
+.dsh-weknora-config-save:hover:not(:disabled) { opacity: .86; }
+.dsh-weknora-config-save:focus-visible {
+  outline: 2px solid var(--dsw-alias-label-primary);
+  outline-offset: 2px;
+}
+.dsh-weknora-config-save:disabled { opacity: .42; cursor: not-allowed; }
+.dsh-weknora-config-hint {
+  margin: 8px 0 0;
+  font-size: 11.5px;
+  line-height: 1.65;
+  color: var(--dsw-alias-label-secondary);
+}
+.dsh-weknora-config-msg {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 10px 0 0;
+  padding: 8px 10px;
+  border-radius: 7px;
+  background: var(--dsw-alias-bg-layer-2);
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--dsw-alias-label-secondary);
+}
+.dsh-weknora-config-msg.is-success { color: var(--dsw-alias-state-success-primary); }
+.dsh-weknora-config-msg.is-error { color: var(--dsw-alias-state-error-primary); }
+.dsh-weknora-config-msg.is-warning {
+  color: var(--dsw-alias-brand-primary);
+}
+.dsh-weknora-config-msg-actions { flex: none; display: inline-flex; align-items: center; gap: 8px; }
+.dsh-weknora-config-link {
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  line-height: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.dsh-weknora-config-link:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; border-radius: 2px; }
+@media (max-width: 640px) {
+  .dsh-weknora-config-head { align-items: flex-start; flex-direction: column; gap: 6px; }
+  .dsh-weknora-config-current { max-width: 100%; }
+  .dsh-weknora-config-form { align-items: stretch; flex-direction: column; }
+  .dsh-weknora-config-save { width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dsh-weknora-config-input, .dsh-weknora-config-save { transition: none; }
+}
+.dsh-weknora-admin {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 14px 0 0;
+  color: var(--dsw-alias-label-primary);
+  font-family: inherit;
+  text-align: left;
+}
+.dsh-weknora-admin-card {
+  padding: 16px;
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: 10px;
+  background: var(--dsw-alias-bg-base);
+}
+.dsh-weknora-admin-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+.dsh-weknora-admin-title {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  font-weight: 600;
+}
+.dsh-weknora-admin-desc {
+  margin: 4px 0 0;
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--dsw-alias-label-secondary);
+}
+.dsh-weknora-admin-kicker {
+  flex: none;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--dsw-alias-bg-layer-2);
+  color: var(--dsw-alias-label-secondary);
+  font-size: 11px;
+  line-height: 1.5;
+}
+.dsh-weknora-admin-identity {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin-top: 10px;
+  padding: 9px 11px;
+  border-radius: 8px;
+  background: var(--dsw-alias-bg-layer-2);
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--dsw-alias-label-secondary);
+  overflow-wrap: anywhere;
+}
+.dsh-weknora-admin-identity strong { color: var(--dsw-alias-label-primary); font-weight: 600; }
+.dsh-weknora-admin-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 12.5px;
+  line-height: 1.65;
+  color: var(--dsw-alias-label-primary);
+  cursor: pointer;
+}
+.dsh-weknora-admin-check input {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  margin: 2px 0 0;
+  accent-color: var(--dsw-alias-brand-primary);
+  cursor: pointer;
+}
+.dsh-weknora-admin-check:has(input:disabled) { opacity: .6; cursor: not-allowed; }
+.dsh-weknora-admin-note {
+  margin: 8px 0 0;
+  font-size: 11.5px;
+  line-height: 1.7;
+  color: var(--dsw-alias-label-secondary);
+}
+.dsh-weknora-admin-stack { display: flex; flex-direction: column; gap: 12px; margin-top: 12px; }
+.dsh-weknora-admin-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+}
+.dsh-weknora-admin-row > .dsh-weknora-config-field { flex: 1 1 240px; }
+.dsh-weknora-admin-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 14px;
+  margin-top: 12px;
+}
+.dsh-weknora-admin-grid > .dsh-weknora-config-field { min-width: 0; }
+.dsh-weknora-admin-fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.dsh-weknora-admin-fieldset > legend {
+  margin: 0 0 6px;
+  padding: 0;
+  font-size: 12px;
+  line-height: 1.4;
+  font-weight: 600;
+  color: var(--dsw-alias-label-primary);
+}
+.dsh-weknora-admin-check-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 14px;
+}
+.dsh-weknora-kb-list {
+  max-height: 220px;
+  overflow: auto;
+  margin-top: 6px;
+  padding: 8px;
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: 8px;
+  background: var(--dsw-alias-bg-layer-2);
+}
+.dsh-weknora-kb-item { display: flex; align-items: flex-start; gap: 8px; padding: 5px 3px; }
+.dsh-weknora-kb-item input {
+  flex: none; width: 15px; height: 15px; margin: 2px 0 0;
+  accent-color: var(--dsw-alias-brand-primary); cursor: pointer;
+}
+.dsh-weknora-kb-copy { min-width: 0; display: flex; flex-direction: column; gap: 1px; font-size: 12px; line-height: 1.55; cursor: pointer; }
+.dsh-weknora-kb-name { color: var(--dsw-alias-label-primary); font-weight: 500; overflow-wrap: anywhere; }
+.dsh-weknora-kb-meta { color: var(--dsw-alias-label-secondary); font-size: 11px; overflow-wrap: anywhere; }
+.dsh-weknora-admin details { margin-top: 12px; }
+.dsh-weknora-admin summary {
+  width: fit-content;
+  list-style-position: inside;
+  font-size: 12px;
+  line-height: 1.6;
+  font-weight: 600;
+  color: var(--dsw-alias-label-secondary);
+  cursor: pointer;
+}
+.dsh-weknora-admin summary:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 2px; border-radius: 3px; }
+.dsh-weknora-admin-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 14px; }
+.dsh-weknora-config-save.is-secondary {
+  border-color: var(--dsw-alias-border-l2);
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+}
+.dsh-weknora-config-save.is-danger {
+  border-color: var(--dsw-alias-state-error-primary);
+  background: transparent;
+  color: var(--dsw-alias-state-error-primary);
+}
+.dsh-weknora-config-save.is-small { height: 32px; padding: 0 12px; font-size: 12px; line-height: 30px; }
+.dsh-weknora-admin-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--dsw-alias-bg-layer-2);
+  color: var(--dsw-alias-label-secondary);
+  font-size: 11px;
+  line-height: 1.5;
+}
+.dsh-weknora-admin-pill.is-good { color: var(--dsw-alias-state-success-primary, #1a9b65); }
+.dsh-weknora-admin-pill.is-warn { color: #c88719; }
+.dsh-weknora-admin-pill.is-bad { color: var(--dsw-alias-state-error-primary); }
+.dsh-weknora-admin-divider { height: 1px; margin: 14px 0; background: var(--dsw-alias-border-l1); }
+.dsh-weknora-config-input[type="password"] { letter-spacing: .08em; }
+@media (max-width: 640px) {
+  .dsh-weknora-admin-grid, .dsh-weknora-admin-check-grid { grid-template-columns: 1fr; }
+  .dsh-weknora-admin-row > .dsh-weknora-config-field { flex-basis: 100%; }
+  .dsh-weknora-admin-actions .dsh-weknora-config-save { width: 100%; }
+}
+`
+
+    const RETRIEVAL_TTL_MS = 15000
+    const RETRIEVAL_PHASES = new Set([
+      'ready', 'disabled', 'not_configured', 'misconfigured', 'unauthorized', 'unreachable', 'error',
+    ])
+    const RETRIEVAL_META = {
+      ready: { label: 'retrievalReady', tip: 'retrievalTipReady', tone: 'ready' },
+      loading: { label: 'retrievalLoading', tip: 'retrievalTipLoading', tone: 'loading' },
+      disabled: { label: 'retrievalDisabled', tip: 'retrievalTipDisabled', tone: 'disabled' },
+      not_configured: { label: 'retrievalNotConfigured', tip: 'retrievalTipNotConfigured', tone: 'warning' },
+      misconfigured: { label: 'retrievalMisconfigured', tip: 'retrievalTipMisconfigured', tone: 'warning' },
+      unauthorized: { label: 'retrievalUnauthorized', tip: 'retrievalTipUnauthorized', tone: 'error' },
+      unreachable: { label: 'retrievalUnreachable', tip: 'retrievalTipUnreachable', tone: 'error' },
+      error: { label: 'retrievalError', tip: 'retrievalTipError', tone: 'error' },
+      unknown: { label: 'retrievalUnknown', tip: 'retrievalTipError', tone: 'warning' },
+    }
+
+    let retrievalSnapshot = Object.freeze({ status: 'loading', enabled: true, tools: [] })
+    let retrievalInFlight = null
+    let retrievalFetchedAt = 0
+    const retrievalListeners = new Set()
+
+    function retrievalMeta(status) {
+      return RETRIEVAL_META[status] || RETRIEVAL_META.unknown
+    }
+
+    /**
+     * Reduce the host's sanitized status to one of the states the UI knows.
+     * Only the whitelisted status, enabled flag, reason code and tool names
+     * cross into the browser; credentials and upstream error bodies never do.
+     */
+    function normalizeRetrievalSnapshot(data, responseOk = true) {
+      if (!responseOk || !data || typeof data !== 'object' || data.ok !== true) {
+        return Object.freeze({ status: 'error', enabled: true, tools: [], reason: 'status_unavailable' })
+      }
+      const raw = data.retrieval
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+        return Object.freeze({ status: 'unknown', enabled: false, tools: [], reason: 'missing_status' })
+      }
+      let status = typeof raw.status === 'string' && RETRIEVAL_PHASES.has(raw.status) ? raw.status : 'error'
+      if (raw.enabled !== true && status !== 'disabled') status = 'disabled'
+      if (data.reachable === false && status === 'ready') status = 'unreachable'
+      const tools = Array.isArray(raw.tools)
+        ? raw.tools.filter((name) => typeof name === 'string').slice(0, 8)
+        : []
+      return Object.freeze({
+        status,
+        enabled: raw.enabled === true,
+        tools: Object.freeze(tools),
+        reason: typeof raw.reason === 'string' ? raw.reason.slice(0, 64) : null,
+      })
+    }
+
+    function publishRetrieval(next) {
+      retrievalSnapshot = next
+      for (const listener of retrievalListeners) {
+        try { listener() } catch { /* one view must not break the others */ }
+      }
+    }
+
+    async function refreshRetrieval(force = false) {
+      if (retrievalInFlight) return retrievalInFlight
+      if (!force && retrievalFetchedAt && Date.now() - retrievalFetchedAt < RETRIEVAL_TTL_MS) {
+        return retrievalSnapshot
+      }
+      if (retrievalSnapshot.status !== 'loading') {
+        publishRetrieval(Object.freeze({ ...retrievalSnapshot, status: 'loading' }))
+      }
+      const task = (async () => {
+        let next
+        try {
+          const response = await fetch(`${CONFIG_PATH}?retrieval=${Date.now()}`, {
+            method: 'GET',
+            credentials: 'same-origin',
+            cache: 'no-store',
+            headers: { accept: 'application/json' },
+          })
+          let data = null
+          try { data = await response.json() } catch { /* DSH auth page or empty body */ }
+          next = normalizeRetrievalSnapshot(data, response.ok)
+        } catch {
+          next = Object.freeze({ status: 'error', enabled: true, tools: [], reason: 'status_unavailable' })
+        } finally {
+          retrievalFetchedAt = Date.now()
+          retrievalInFlight = null
+        }
+        publishRetrieval(next)
+        return next
+      })()
+      retrievalInFlight = task
+      return task
+    }
+
+    function useRetrievalStatus() {
+      const [snapshot, setSnapshot] = React.useState(() => retrievalSnapshot)
+      React.useEffect(() => {
+        const onStoreChange = () => setSnapshot(retrievalSnapshot)
+        retrievalListeners.add(onStoreChange)
+        onStoreChange()
+        if (retrievalInFlight || Date.now() - retrievalFetchedAt >= RETRIEVAL_TTL_MS) {
+          refreshRetrieval()
+        }
+        return () => { retrievalListeners.delete(onStoreChange) }
+      }, [])
+      return snapshot
+    }
+
+    function RetrievalBadge({ status }) {
+      const meta = retrievalMeta(status)
+      return h('span', {
+        className: `dsh-weknora-retrieval is-${meta.tone}`,
+        title: t(meta.tip),
+        role: 'status',
+        'aria-label': t(meta.label),
+      },
+      h('span', { className: 'dsh-weknora-retrieval-dot', 'aria-hidden': 'true' }),
+      h('span', { className: 'dsh-weknora-retrieval-text' }, t(meta.label)))
+    }
+
+    /**
+     * Capture the current draft insertion point and insert plain text through
+     * the public InputActions. Any stale revision or missing action reports a
+     * failure instead of writing to an internal store or sending a message.
+     */
+    function insertKnowledgePrompt(actions, prompt) {
+      try {
+        if (!actions || typeof actions.captureInsertion !== 'function'
+          || typeof actions.insertText !== 'function') return false
+        const span = actions.captureInsertion()
+        return actions.insertText(prompt, span) === true
+      } catch {
+        return false
+      }
+    }
+
+    /**
+     * Keep the composer uncluttered when chat retrieval is intentionally off
+     * or has never been configured. Other failures remain discoverable: the
+     * control stays disabled with an explanation in the panel and tooltip.
+     */
+    function shouldShowAskButton(status) {
+      return status !== 'disabled' && status !== 'not_configured'
+    }
+
+    /**
+     * Compact composer control. A click inserts an editable instruction into
+     * the Session draft through the public InputActions; it never sends a
+     * message, touches private stores, or manipulates the editor DOM.
+     */
+    function WeKnoraAskButton(props) {
+      const [, forceLocale] = React.useReducer((value) => value + 1, 0)
+      React.useEffect(() => subscribeLocale(() => forceLocale()), [])
+      const snapshot = useRetrievalStatus()
+      const [insertFailed, setInsertFailed] = React.useState(false)
+      React.useEffect(() => {
+        if (!insertFailed) return undefined
+        const timer = window.setTimeout(() => setInsertFailed(false), 3000)
+        return () => window.clearTimeout(timer)
+      }, [insertFailed])
+
+      const status = snapshot.status
+      if (!shouldShowAskButton(status)) return null
+      const meta = retrievalMeta(status)
+      const actions = props?.inputActions
+      const canInsert = status === 'ready' && Boolean(actions)
+        && typeof actions.captureInsertion === 'function' && typeof actions.insertText === 'function'
+      const title = insertFailed ? t('askInsertFailed') : canInsert ? t('askTitleReady') : t(meta.tip)
+      const handleClick = () => {
+        if (!canInsert) return
+        setInsertFailed(!insertKnowledgePrompt(actions, t('askPrompt')))
+      }
+      return h(React.Fragment, null,
+        h('style', { dangerouslySetInnerHTML: { __html: ASK_CSS } }),
+        h('button', {
+          type: 'button',
+          className: `dsh-weknora-ask${canInsert ? ' is-ready' : ''}${insertFailed ? ' is-failed' : ''}`,
+          disabled: !canInsert,
+          onClick: handleClick,
+          title,
+          'aria-label': title,
+        },
+        h(BookGlyph, { size: 14, active: canInsert }),
+        h('span', { className: 'dsh-weknora-ask-label', 'aria-live': 'polite' },
+          t(insertFailed ? 'askFailedShort' : 'askKnowledge'))))
+    }
+
     function LoadingState({ slow }) {
       return h('div', { className: 'dsh-weknora-state', role: 'status', 'aria-live': 'polite' },
         h('div', { className: 'dsh-weknora-spinner', 'aria-hidden': 'true' }),
@@ -352,6 +1561,7 @@ window.__ModuleLoader__.load({
     function WeknoraPanel() {
       const [, forceLocale] = React.useReducer((value) => value + 1, 0)
       React.useEffect(() => subscribeLocale(() => forceLocale()), [])
+      const retrieval = useRetrievalStatus()
 
       const [revision, setRevision] = React.useState(0)
       const [config, setConfig] = React.useState({ status: 'loading' })
@@ -429,7 +1639,10 @@ window.__ModuleLoader__.load({
         }
       }, [revision])
 
-      const reload = React.useCallback(() => setRevision((value) => value + 1), [])
+      const reload = React.useCallback(() => {
+        setRevision((value) => value + 1)
+        refreshRetrieval(true)
+      }, [])
       const showLoading = config.status === 'loading' || (config.status === 'ready' && !loaded)
 
       return h('section', { className: 'dsh-weknora-panel', 'aria-label': t('panelTitle') },
@@ -438,7 +1651,8 @@ window.__ModuleLoader__.load({
           h('div', { className: 'dsh-weknora-brand' },
             h('span', { className: 'dsh-weknora-mark' }, h(BookGlyph, { size: 17 })),
             h('span', { className: 'dsh-weknora-title' }, t('panelTitle')),
-            h('span', { className: 'dsh-weknora-subtitle' }, t('subtitle'))),
+            h('span', { className: 'dsh-weknora-subtitle' }, t('subtitle')),
+            h(RetrievalBadge, { status: retrieval.status })),
           h('div', { className: 'dsh-weknora-actions' },
             h('button', {
               type: 'button', className: 'dsh-weknora-btn', onClick: reload,
@@ -478,6 +1692,471 @@ window.__ModuleLoader__.load({
                 onRetry: reload,
               })
             : null))
+    }
+
+    /**
+     * Inline settings for the plugin-manager bundle detail page
+     * (`plugins.bundle.config`, keyed by the bundle package name).
+     *
+     * The gateway serves the current, non-sensitive address on GET. Saving
+     * goes through the Host config editor (PUT), which owns validation,
+     * persistence and the plugin reload. The form never sees or edits the
+     * retrieval credential block.
+     */
+    function WeKnoraConfigurator() {
+      const [, forceLocale] = React.useReducer((value) => value + 1, 0)
+      React.useEffect(() => subscribeLocale(() => forceLocale()), [])
+
+      const [phase, setPhase] = React.useState('loading')
+      const [attempt, setAttempt] = React.useState(0)
+      const [snapshot, setSnapshot] = React.useState(null)
+      const [form, setForm] = React.useState(() => adminFormFromSettings(null))
+      const [baseline, setBaseline] = React.useState(() => JSON.stringify(adminFormFromSettings(null)))
+      const [busy, setBusy] = React.useState(null)
+      const [message, setMessage] = React.useState(null)
+      const [confirmManaged, setConfirmManaged] = React.useState(false)
+      const [confirmRevoke, setConfirmRevoke] = React.useState(false)
+      const [advancedOpen, setAdvancedOpen] = React.useState(false)
+
+      React.useEffect(() => {
+        let alive = true
+        setPhase('loading')
+        setMessage(null)
+        setBusy(null)
+        setConfirmManaged(false)
+        setConfirmRevoke(false)
+        fetch(`${CONFIG_PATH}?settings=${Date.now()}_${attempt}`, {
+          method: 'GET', credentials: 'same-origin', cache: 'no-store',
+          headers: { accept: 'application/json' },
+        }).then(async (response) => {
+          const data = await response.json().catch(() => null)
+          if (!alive) return
+          const next = normalizeAdminSnapshot(data, response.ok)
+          if (!next) { setPhase('error'); return }
+          const initial = { ...adminFormFromSettings(next.settings), upstream: next.upstreamUrl }
+          setSnapshot(next)
+          setForm(initial)
+          setBaseline(adminFormSignature(initial, next.settings.managedCredential))
+          setPhase('ready')
+        }).catch(() => { if (alive) setPhase('error') })
+        return () => { alive = false }
+      }, [attempt])
+
+      const editable = snapshot?.editable === true
+      const settings = snapshot?.settings || normalizeAdminSnapshot({ ok: true })?.settings || {}
+      const session = snapshot?.provision?.session || {}
+      const managedCredential = settings.credentialSaved === true && settings.managedCredential === true
+      const hasManualKey = settings.credentialSaved === true && settings.managedCredential !== true
+      const workspace = session.workspace || {}
+      const authenticatedWorkspace = session.authenticated === true && session.workspaceRequired !== true
+      const ownerReady = authenticatedWorkspace && workspace.canProvision === true
+      const dirty = adminFormSignature(form, managedCredential) !== baseline
+      const locked = busy !== null || !editable
+      const provisionReady = form.enabled === true && form.tools.ask !== true && String(form.baseUrl || '').trim() === ''
+      const noticeRole = message?.tone === 'error' ? 'alert' : 'status'
+      const visibleBases = snapshot?.provision?.knowledgeBases || []
+      const knownIds = new Set(visibleBases.map((base) => base.id))
+      const hiddenSelected = form.knowledgeBaseIds.filter((id) => !knownIds.has(id))
+
+      function clearNotice() { if (message) setMessage(null) }
+      function update(patch) {
+        setForm((previous) => ({ ...previous, ...patch }))
+        clearNotice()
+      }
+      function updateTool(name, value) {
+        setForm((previous) => ({ ...previous, tools: { ...previous.tools, [name]: value } }))
+        clearNotice()
+      }
+      function updateNumber(section, name, value) {
+        setForm((previous) => section === 'auto'
+          ? { ...previous, auto: { ...previous.auto, [name]: value } }
+          : { ...previous, [name]: value })
+        clearNotice()
+      }
+      function toggleBase(id, checked) {
+        setForm((previous) => ({
+          ...previous,
+          knowledgeBaseIds: checked
+            ? [...new Set([...previous.knowledgeBaseIds, id])]
+            : previous.knowledgeBaseIds.filter((entry) => entry !== id),
+        }))
+        clearNotice()
+      }
+      function scheduleReload() {
+        window.setTimeout(() => setAttempt((value) => value + 1), 1200)
+      }
+      async function sendConfig(method, body) {
+        try {
+          const response = await fetch(CONFIG_PATH, {
+            method, credentials: 'same-origin', cache: 'no-store',
+            headers: {
+              accept: 'application/json',
+              'content-type': 'application/json',
+              'x-dsh-weknora-ui-config': 'set',
+            },
+            body: JSON.stringify(body),
+          })
+          const data = await response.json().catch(() => ({}))
+          return { response, data }
+        } catch {
+          return null
+        }
+      }
+      function errorMessage(code, fallback) {
+        setMessage({ tone: 'error', key: adminErrorKey(code, fallback) })
+      }
+
+      async function save(event) {
+        if (event?.preventDefault) event.preventDefault()
+        if (locked) return
+        const checked = validateAdminForm(form, { managedCredential })
+        if (!checked.ok) { setMessage({ tone: 'error', key: checked.key }); return }
+        const upstream = String(form.upstream || '').trim()
+        if (upstream !== snapshot.upstreamUrl) {
+          const address = validateFrontendAddress(upstream)
+          if (!address.ok) { setMessage({ tone: 'error', key: address.key }); return }
+        }
+        if (!dirty) { setMessage({ tone: 'info', key: 'configUnchanged' }); return }
+        setBusy('save')
+        setMessage(null)
+        const payload = buildAdminRequestPayload(form, { managedCredential, includeUpstream: true })
+        const result = await sendConfig('PUT', payload)
+        if (!result) { setBusy(null); errorMessage('', 'configSaveFailed'); return }
+        if (result.response.ok && result.data?.ok === true) {
+          const savedForm = { ...form, upstream: result.data.upstreamUrl || upstream, apiKey: '', clearCredential: false }
+          setForm(savedForm)
+          setBaseline(adminFormSignature(savedForm, managedCredential))
+          setBusy(null)
+          setMessage({ tone: 'success', key: 'adminSaved' })
+          scheduleReload()
+        } else {
+          setBusy(null)
+          errorMessage(result.data?.error, 'configSaveFailed')
+        }
+      }
+
+      async function authorize() {
+        if (locked || !confirmManaged) return
+        const checked = validateAdminForm(form, { managedCredential, forProvision: true })
+        if (!checked.ok) { setMessage({ tone: 'error', key: checked.key }); return }
+        if (!ownerReady) { setMessage({ tone: 'error', key: 'adminNeedOwner' }); return }
+        setBusy('authorize')
+        setMessage({ tone: 'info', key: 'adminManagedProgress' })
+        const payload = { action: 'authorize', retrieval: buildAdminRequestPayload(form, { managedCredential: true }).retrieval }
+        const result = await sendConfig('POST', payload)
+        if (!result) { setBusy(null); errorMessage('', 'adminProvisionFailed'); return }
+        if (result.response.ok && result.data?.ok === true) {
+          const savedForm = { ...form, apiKey: '', clearCredential: false }
+          setForm(savedForm)
+          setBaseline(adminFormSignature(savedForm, managedCredential))
+          setConfirmManaged(false)
+          setConfirmRevoke(false)
+          setBusy(null)
+          setMessage({ tone: 'success', key: 'adminManageDone' })
+          scheduleReload()
+        } else {
+          setBusy(null)
+          errorMessage(result.data?.error, 'adminProvisionFailed')
+        }
+      }
+
+      async function revoke() {
+        if (locked || !confirmRevoke) return
+        setBusy('revoke')
+        setMessage({ tone: 'info', key: 'adminRevoking' })
+        const result = await sendConfig('POST', { action: 'revoke' })
+        if (!result) { setBusy(null); errorMessage('', 'adminRevokeFailed'); return }
+        if (result.response.ok && result.data?.ok === true) {
+          setConfirmRevoke(false)
+          setBusy(null)
+          setMessage({ tone: 'success', key: 'adminRevokeDone' })
+          scheduleReload()
+        } else {
+          setBusy(null)
+          errorMessage(result.data?.error, 'adminRevokeFailed')
+        }
+      }
+
+      function notice() {
+        if (message) {
+          return h('div', {
+            className: `dsh-weknora-config-msg is-${message.tone}`,
+            role: noticeRole, 'aria-live': noticeRole === 'alert' ? 'assertive' : 'polite',
+          }, h('span', null, t(message.key)))
+        }
+        if (dirty) {
+          return h('div', { className: 'dsh-weknora-config-msg is-warning', role: 'status', 'aria-live': 'polite' },
+            h('span', null, t('adminDirty')))
+        }
+        return null
+      }
+
+      function numericField(id, labelKey, value, onChange, options = {}) {
+        return h('div', { className: 'dsh-weknora-config-field' },
+          h('label', { className: 'dsh-weknora-config-label', htmlFor: id }, t(labelKey)),
+          h('input', {
+            id, type: 'text', inputMode: options.inputMode || 'numeric', className: 'dsh-weknora-config-input',
+            value, disabled: locked || options.disabled === true, autoComplete: 'off', spellCheck: false,
+            onChange: (event) => onChange(event?.target?.value ?? ''),
+          }))
+      }
+
+      if (phase === 'loading' || phase === 'error') {
+        return h('section', { className: 'dsh-weknora-admin', 'aria-label': t('adminStatusTitle') },
+          h('style', { dangerouslySetInnerHTML: { __html: CONFIG_CSS } }),
+          h('section', { className: 'dsh-weknora-admin-card' },
+            h('h3', { className: 'dsh-weknora-admin-title' }, t('adminStatusTitle')),
+            h('p', { className: 'dsh-weknora-admin-desc' }, t('configDesc')),
+            phase === 'loading'
+              ? h('div', { className: 'dsh-weknora-config-msg', role: 'status' }, h('span', null, t('configLoading')))
+              : h('div', { className: 'dsh-weknora-config-msg is-error', role: 'alert' },
+                  h('span', null, t('configLoadFailed')),
+                  h('button', {
+                    type: 'button', className: 'dsh-weknora-config-link',
+                    onClick: () => setAttempt((value) => value + 1),
+                  }, t('configRetry')))))
+      }
+
+      const identity = authenticatedWorkspace
+        ? h('div', { className: 'dsh-weknora-admin-identity' },
+            h('span', null, t('adminMember'), h('strong', null, session.user?.username || session.user?.email || '—')),
+            h('span', null, t('adminWorkspace'), h('strong', null, workspace.name || workspace.id || '—')),
+            h('span', null, t('adminRolePrefix'), h('strong', null, workspace.role === 'owner' ? t('adminOwner') : workspace.role)))
+        : null
+
+      const managedStatus = managedCredential
+        ? h('div', { className: 'dsh-weknora-admin-stack' },
+            h('div', null, h('span', { className: 'dsh-weknora-admin-pill is-good' }, t('adminManagedActive'))),
+            h('div', { className: 'dsh-weknora-admin-identity' },
+              h('span', null, t('adminManagedKeyName'), h('strong', null, settings.managed?.name || '—')),
+              h('span', null, t('adminManagedWorkspace'), h('strong', null, settings.managed?.workspaceName || '—'))))
+        : null
+
+      const managedControls = ownerReady && !hasManualKey
+        ? h('div', { className: 'dsh-weknora-admin-stack' },
+            managedStatus,
+            h('p', { className: 'dsh-weknora-admin-desc' }, t('adminManagedDesc')),
+            h('p', { className: 'dsh-weknora-admin-note' }, t('adminManagedScope')),
+            h('p', { className: 'dsh-weknora-admin-note' }, t('adminManagedKbHint')),
+            managedCredential ? h('p', { className: 'dsh-weknora-admin-note' }, t('adminRotateHint')) : null,
+            !form.enabled ? h('div', { className: 'dsh-weknora-config-msg is-warning', role: 'status' }, h('span', null, t('adminNeedEnable'))) : null,
+            form.tools.ask ? h('div', { className: 'dsh-weknora-config-msg is-warning', role: 'status' }, h('span', null, t('adminInvalidManagedAsk'))) : null,
+            String(form.baseUrl || '').trim() !== ''
+              ? h('p', { className: 'dsh-weknora-admin-note' }, t('adminNeedDefaultEndpoint')) : null,
+            h('label', { className: 'dsh-weknora-admin-check' },
+              h('input', {
+                type: 'checkbox', checked: confirmManaged, disabled: locked,
+                onChange: (event) => setConfirmManaged(event?.target?.checked === true),
+              }),
+              h('span', null, t('adminConfirm'))),
+            h('div', { className: 'dsh-weknora-admin-actions' },
+              h('button', {
+                type: 'button', className: 'dsh-weknora-config-save',
+                disabled: locked || !confirmManaged || !provisionReady,
+                onClick: authorize,
+              }, t(busy === 'authorize' ? 'adminAuthorizing' : managedCredential ? 'adminReauthorize' : 'adminAuthorize'))),
+            managedCredential ? h(React.Fragment, null,
+              h('div', { className: 'dsh-weknora-admin-divider' }),
+              h('label', { className: 'dsh-weknora-admin-check' },
+                h('input', {
+                  type: 'checkbox', checked: confirmRevoke, disabled: locked,
+                  onChange: (event) => setConfirmRevoke(event?.target?.checked === true),
+                }),
+                h('span', null, t('adminRevokeConfirm'))),
+              h('p', { className: 'dsh-weknora-admin-note' }, t('adminRevokeOnly')),
+              h('div', { className: 'dsh-weknora-admin-actions' },
+                h('button', {
+                  type: 'button', className: 'dsh-weknora-config-save is-danger',
+                  disabled: locked || !confirmRevoke, onClick: revoke,
+                }, t(busy === 'revoke' ? 'adminRevoking' : 'adminRevoke')))) : null)
+        : null
+
+      const manualSection = h(React.Fragment, null,
+        h('div', { className: 'dsh-weknora-admin-divider' }),
+        h('h4', { className: 'dsh-weknora-admin-title' }, t('adminManualTitle')),
+        h('p', { className: 'dsh-weknora-admin-desc' }, t('adminManualDesc')),
+        h('div', { className: 'dsh-weknora-admin-stack' },
+          h('div', null, h('span', {
+            className: `dsh-weknora-admin-pill ${settings.credentialSaved ? 'is-good' : 'is-warn'}`,
+          }, t(managedCredential ? 'adminCredentialManaged' : settings.credentialSaved ? 'adminCredentialSaved' : 'adminCredentialMissing'))),
+          h('div', { className: 'dsh-weknora-config-field' },
+            h('label', { className: 'dsh-weknora-config-label', htmlFor: 'dsh-weknora-config-key' }, t('adminKeyLabel')),
+            h('input', {
+              id: 'dsh-weknora-config-key', name: 'weknora-api-key', type: 'password',
+              className: 'dsh-weknora-config-input', value: form.apiKey,
+              placeholder: t(managedCredential ? 'adminKeyPlaceholderManaged' : settings.credentialSaved ? 'adminKeyPlaceholderSaved' : 'adminKeyPlaceholder'),
+              disabled: locked || managedCredential, autoComplete: 'new-password', spellCheck: false,
+              onChange: (event) => update({ apiKey: event?.target?.value ?? '', clearCredential: false }),
+            }),
+            h('p', { className: 'dsh-weknora-config-hint' }, t('adminKeyHint'))),
+          !managedCredential && settings.credentialSaved
+            ? h('label', { className: 'dsh-weknora-admin-check' },
+                h('input', {
+                  type: 'checkbox', checked: form.clearCredential,
+                  disabled: locked || form.apiKey.trim() !== '',
+                  onChange: (event) => { update({ clearCredential: event?.target?.checked === true }); setConfirmManaged(false) },
+                }),
+                h('span', null, t('adminClear')))
+            : null))
+
+      const toolDefs = [
+        ['search', 'adminToolSearch'], ['readDocument', 'adminToolRead'],
+        ['listKnowledgeBases', 'adminToolList'], ['ask', 'adminToolAsk'],
+      ]
+      const toolChecks = toolDefs.map(([name, label]) => h('label', { className: 'dsh-weknora-admin-check', key: name },
+        h('input', {
+          type: 'checkbox', checked: form.tools[name] === true,
+          disabled: locked || (name === 'ask' && (managedCredential || form.auto?.enabled === true)),
+          onChange: (event) => updateTool(name, event?.target?.checked === true),
+        }),
+        h('span', null, t(label))))
+
+      const scopeRows = [...visibleBases.map((base) => ({ ...base, unknown: false })),
+        ...hiddenSelected.map((id) => ({ id, name: '', description: '', type: '', unknown: true }))]
+      const kbList = scopeRows.length > 0
+        ? h('div', { className: 'dsh-weknora-kb-list', role: 'group', 'aria-label': t('adminKbLabel') },
+            scopeRows.map((base) => {
+              const inputId = `dsh-weknora-kb-${base.id.replace(/[^a-zA-Z0-9_-]/g, '_')}`
+              return h('div', { className: 'dsh-weknora-kb-item', key: base.id },
+                h('input', {
+                  id: inputId, type: 'checkbox', checked: form.knowledgeBaseIds.includes(base.id), disabled: locked,
+                  onChange: (event) => toggleBase(base.id, event?.target?.checked === true),
+                }),
+                h('label', { className: 'dsh-weknora-kb-copy', htmlFor: inputId },
+                  h('span', { className: 'dsh-weknora-kb-name' }, base.unknown ? t('adminUnknownKb') : base.name || base.id),
+                  h('span', { className: 'dsh-weknora-kb-meta' },
+                    base.unknown ? base.id : `${base.type || 'document'}${base.description ? ` · ${base.description}` : ''}`)))
+            }))
+        : h('p', { className: 'dsh-weknora-admin-note' }, t(authenticatedWorkspace ? 'adminKbNone' : 'adminKbLoading'))
+      const kbCountText = t('adminKbCount').replace('{selected}', String(form.knowledgeBaseIds.length)).replace('{visible}', String(visibleBases.length))
+
+      const autoFields = form.auto.enabled
+        ? h('div', { className: 'dsh-weknora-admin-grid' },
+            numericField('dsh-weknora-auto-max', 'adminAutoMax', form.auto.maxResults, (value) => updateNumber('auto', 'maxResults', value)),
+            numericField('dsh-weknora-auto-chunk', 'adminAutoChunk', form.auto.maxChunkChars, (value) => updateNumber('auto', 'maxChunkChars', value)))
+        : null
+
+      const advancedFields = h('details', {
+        open: advancedOpen,
+        onToggle: (event) => setAdvancedOpen(Boolean(event?.currentTarget?.open)),
+      },
+      h('summary', null, t('adminAdvanced')),
+      h('div', { className: 'dsh-weknora-admin-grid' },
+        h('div', { className: 'dsh-weknora-config-field', style: { gridColumn: '1 / -1' } },
+          h('label', { className: 'dsh-weknora-config-label', htmlFor: 'dsh-weknora-config-baseurl' }, t('adminBaseLabel')),
+          h('input', {
+            id: 'dsh-weknora-config-baseurl', type: 'text', inputMode: 'url', className: 'dsh-weknora-config-input',
+            value: form.baseUrl, disabled: locked, placeholder: settings.effectiveBaseUrl || 'http://127.0.0.1:80/api/v1',
+            spellCheck: false, autoComplete: 'off',
+            onChange: (event) => update({ baseUrl: event?.target?.value ?? '' }),
+          }),
+          h('p', { className: 'dsh-weknora-config-hint' }, t('adminBaseHint'))),
+        numericField('dsh-weknora-max-results', 'adminMaxResults', form.maxResults, (value) => updateNumber('', 'maxResults', value)),
+        numericField('dsh-weknora-max-chunk', 'adminMaxChunk', form.maxChunkChars, (value) => updateNumber('', 'maxChunkChars', value)),
+        numericField('dsh-weknora-req-timeout', 'adminReqTimeout', form.requestTimeoutMs, (value) => updateNumber('', 'requestTimeoutMs', value)),
+        numericField('dsh-weknora-chat-timeout', 'adminChatTimeout', form.chatTimeoutMs, (value) => updateNumber('', 'chatTimeoutMs', value), { disabled: managedCredential || form.tools.ask !== true }),
+        h('div', { className: 'dsh-weknora-config-field' },
+          h('label', { className: 'dsh-weknora-config-label', htmlFor: 'dsh-weknora-resource-urls' }, t('adminResourceUrls')),
+          h('select', {
+            id: 'dsh-weknora-resource-urls', className: 'dsh-weknora-config-input', value: form.resourceUrls, disabled: locked,
+            onChange: (event) => update({ resourceUrls: event?.target?.value === 'public' ? 'public' : 'handle' }),
+          }, h('option', { value: 'handle' }, 'handle'), h('option', { value: 'public' }, 'public'))),
+        numericField('dsh-weknora-tool-prefix', 'adminPrefix', form.toolPrefix, (value) => update({ toolPrefix: value }), { inputMode: 'text' }),
+        numericField('dsh-weknora-agent-id', 'adminAgentId', form.agentId, (value) => update({ agentId: value })),
+        numericField('dsh-weknora-tenant-id', 'adminTenantId', form.tenantId, (value) => update({ tenantId: value }))))
+
+      const upstreamLocked = locked || managedCredential
+      const upstreamSection = h('div', { className: 'dsh-weknora-admin-stack' },
+        h('div', { className: 'dsh-weknora-config-field' },
+          h('label', { className: 'dsh-weknora-config-label', htmlFor: 'dsh-weknora-config-upstream' }, t('adminUpstreamLabel')),
+          h('input', {
+            id: 'dsh-weknora-config-upstream', name: 'upstream', type: 'text', inputMode: 'url',
+            className: 'dsh-weknora-config-input', value: form.upstream,
+            placeholder: t('configPlaceholder'), disabled: upstreamLocked,
+            spellCheck: false, autoComplete: 'off', autoCapitalize: 'off',
+            onChange: (event) => update({ upstream: event?.target?.value ?? '' }),
+          }),
+          h('p', { className: 'dsh-weknora-config-hint' }, t('adminUpstreamHint'))))
+
+      return h('section', { className: 'dsh-weknora-admin', 'aria-label': t('adminStatusTitle') },
+        h('style', { dangerouslySetInnerHTML: { __html: CONFIG_CSS } }),
+        h('section', { className: 'dsh-weknora-admin-card' },
+          h('div', { className: 'dsh-weknora-admin-head' },
+            h('div', null,
+              h('h3', { className: 'dsh-weknora-admin-title' }, t('adminStatusTitle')),
+              h('p', { className: 'dsh-weknora-admin-desc' }, t('adminStatusDesc'))),
+            h('span', { className: 'dsh-weknora-admin-kicker' }, t('adminTag'))),
+          !editable ? h('div', { className: 'dsh-weknora-config-msg is-warning', role: 'status' }, h('span', null, t('configUnavailable'))) : null),
+        h('section', { className: 'dsh-weknora-admin-card' },
+          !session.authenticated
+            ? h('div', { className: 'dsh-weknora-admin-stack' },
+                h('h3', { className: 'dsh-weknora-admin-title' }, t('adminSignedOut')),
+                h('p', { className: 'dsh-weknora-admin-desc' }, t('adminSignedOutHint')),
+                h('div', { className: 'dsh-weknora-admin-actions' },
+                  h('button', {
+                    type: 'button', className: 'dsh-weknora-config-save is-secondary is-small',
+                    disabled: locked, onClick: () => setAttempt((value) => value + 1),
+                  }, t('adminRecheck'))))
+            : h(React.Fragment, null,
+                identity,
+                !authenticatedWorkspace
+                  ? h('div', { className: 'dsh-weknora-config-msg is-warning', role: 'status' }, h('span', null, t('adminNoWorkspace')))
+                  : !ownerReady && !hasManualKey
+                    ? h('div', { className: 'dsh-weknora-config-msg is-warning', role: 'status' }, h('span', null, t('adminNeedOwner')))
+                    : null,
+                hasManualKey
+                  ? h('div', { className: 'dsh-weknora-config-msg is-warning', role: 'status' }, h('span', null, t('adminManualPresent')))
+                  : null,
+                ownerReady && !hasManualKey
+                  ? h(React.Fragment, null,
+                      h('div', { className: 'dsh-weknora-admin-divider' }),
+                      h('h4', { className: 'dsh-weknora-admin-title' }, t('adminManagedTitle')),
+                      managedControls)
+                  : null,
+                manualSection),
+        ),
+        h('section', { className: 'dsh-weknora-admin-card' },
+          h('h3', { className: 'dsh-weknora-admin-title' }, t('adminStatusTitle')),
+          h('p', { className: 'dsh-weknora-admin-desc' }, t('adminStatusDesc')),
+          h('div', { className: 'dsh-weknora-admin-stack' },
+            h('label', { className: 'dsh-weknora-admin-check' },
+              h('input', {
+                type: 'checkbox', checked: form.enabled, disabled: locked,
+                onChange: (event) => { update({ enabled: event?.target?.checked === true }); setConfirmManaged(false) },
+              }),
+              h('span', null, t('adminEnabled'))),
+            h('p', { className: 'dsh-weknora-admin-note', style: { marginTop: '-6px' } }, t('adminEnabledHint')),
+            !settings.credentialSaved && !form.apiKey.trim()
+              ? h('div', { className: 'dsh-weknora-config-msg is-warning', role: 'status' }, h('span', null, t('adminNoCredential')))
+              : null,
+            h('fieldset', { className: 'dsh-weknora-admin-fieldset' },
+              h('legend', null, t('adminToolsLabel')),
+              h('div', { className: 'dsh-weknora-admin-check-grid' }, toolChecks),
+              managedCredential ? h('p', { className: 'dsh-weknora-admin-note' }, t('adminToolsManagedHint')) : null),
+            h('label', { className: 'dsh-weknora-admin-check' },
+              h('input', {
+                type: 'checkbox', checked: form.auto.enabled,
+                disabled: locked || form.tools.ask === true,
+                onChange: (event) => update({ auto: { ...form.auto, enabled: event?.target?.checked === true } }),
+              }),
+              h('span', null, t('adminAutoLabel'))),
+            h('p', { className: 'dsh-weknora-admin-note', style: { marginTop: '-6px' } }, t('adminAutoHint')),
+            autoFields,
+            h('fieldset', { className: 'dsh-weknora-admin-fieldset' },
+              h('legend', null, t('adminKbLabel')),
+              h('p', { className: 'dsh-weknora-admin-note', style: { marginTop: 0, marginBottom: 4 } }, t('adminKbHint')),
+              kbList,
+              h('p', { className: 'dsh-weknora-admin-note' }, visibleBases.length > 0 ? kbCountText : t('adminNoKbSelected')))),
+          advancedFields,
+          h('div', { className: 'dsh-weknora-admin-divider' }),
+          upstreamSection,
+          h('div', { className: 'dsh-weknora-admin-actions' },
+            h('button', {
+              type: 'button', className: 'dsh-weknora-config-save',
+              disabled: locked || !dirty, onClick: save,
+            }, t(busy === 'save' ? 'adminSaving' : 'adminSave'))),
+          h('p', { className: 'dsh-weknora-admin-note' }, t('configReloadHint')),
+          notice()))
     }
 
     const api = {
@@ -529,12 +2208,32 @@ window.__ModuleLoader__.load({
           name: 'main',
           key: PANEL_ID,
         }, WeknoraPanel))
+
+        // A compact native composer control beside the other tool-row entries.
+        // It inserts a prompt into the current Session draft, leaving sending
+        // entirely under the user's control.
+        ctx.slots.inject('conversation.input.left', () => ctx.slots.register({
+          name: 'conversation.input.left',
+          id: 'weknora-ask',
+          order: 20,
+        }, WeKnoraAskButton))
+
+        // Inline settings on this bundle's plugin-manager detail page, next to
+        // the enable switch and README rather than in a separate row drawer.
+        ctx.slots.inject('plugins.bundle.config', () => ctx.slots.register({
+          name: 'plugins.bundle.config',
+          key: 'dsh-weknora-ui',
+        }, WeKnoraConfigurator))
       },
     }
 
     // Keep the browser entry free of test-only properties in production.
     if (window.__DSH_WEKNORA_TEST__ === true) {
-      api.__test = { buildProxyUrl }
+      api.__test = {
+        buildProxyUrl, normalizeRetrievalSnapshot, retrievalMeta, insertKnowledgePrompt, shouldShowAskButton,
+        validateFrontendAddress, CONFIG_SAVE_ERROR_KEYS, ZH, EN,
+        normalizeAdminSnapshot, adminFormFromSettings, validateAdminForm, buildAdminRequestPayload, adminErrorKey,
+      }
     }
 
     return api

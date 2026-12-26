@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "WeKnora Knowledge",
-    "description": "Open the complete WeKnora knowledge-base frontend inside DeepSeek Harness. A native Knowledge entry appears in the sidebar and its main panel hosts WeKnora's own interface for signing in, managing knowledge bases, uploading and reading documents, searching knowledge, and asking knowledge questions. Assets load through a local loopback gateway and data stays in your existing WeKnora service. The plugin uses port 127.0.0.1:62080 while enabled; disabling it removes the entry and closes the gateway."
+    "description": "Embed the WeKnora workspace in DeepSeek Harness and configure its URL, retrieval scope, read-only tools, and automatic knowledge excerpts from plugin settings. Optionally provision a retrieve-only API key after workspace-owner confirmation, or configure one manually. The gateway inside the DSH Host serves WeKnora's frontend; queries and conversation context go to your configured WeKnora service and retrieval models."
   }
 }
