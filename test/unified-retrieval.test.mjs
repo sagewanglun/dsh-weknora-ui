@@ -13,7 +13,7 @@ function fixture(overrides = {}) {
   let search = async (input, signal) => {
     calls.search.push(input)
     return [
-      { id: 'chunk-1', knowledge_id: 'doc-1', knowledge_base_id: 'kb-a', knowledge_title: '部署手册', knowledge_filename: 'deploy.md', chunk_type: 'text', chunk_index: 0, score: 0.92, content: '发布前运行全部回归测试。'.repeat(20) },
+      { id: 'chunk-1', knowledge_id: 'doc-1', knowledge_base_id: 'kb-a', knowledge_title: '部署手册', knowledge_filename: 'deploy.md', chunk_type: 'text', chunk_index: 0, score: 0.92, updated_at: '2020-01-02T03:04:05Z', content: '发布前运行全部回归测试。'.repeat(20) },
       { id: 'chunk-2', knowledge_id: 'doc-2', knowledge_base_id: 'kb-a', knowledge_filename: 'fallback.md', chunk_type: 'summary', chunk_index: 1, score: 0.71, content: '短摘要' },
       { id: 'chunk-3', knowledge_id: 'doc-3', knowledge_base_id: 'kb-a', knowledge_title: '第三篇', content: '超过 limit 的命中' },
     ]
@@ -116,14 +116,26 @@ test('one search returns project-scoped RAG passages and Wiki articles together'
   assert.deepEqual(calls.wiki[0].options.query, { q: '如何发布', limit: 2 })
   assert.deepEqual(calls.docs, [])
   assert.deepEqual(result.counts, { documents: 2, wiki: 2 })
+  assert.equal(result.outcome, 'found')
+  assert.equal(result.partial, false)
+  assert.deepEqual(result.sources, {
+    documents: { status: 'ok', count: 2 },
+    wiki: { status: 'ok', count: 2 },
+  })
   assert.deepEqual(result.warnings, [])
   assert.equal(result.documents[0].ref, 'D1')
   assert.equal(result.documents[0].title, '部署手册')
   assert.equal(result.documents[0].chunkType, 'text')
   assert.equal(result.documents[0].truncated, true)
   assert.equal([...result.documents[0].snippet].length, 80)
+  assert.equal(result.documents[0].updatedAt, '2020-01-02T03:04:05Z')
+  assert.equal(result.documents[0].freshness.stale, true)
+  assert.equal(result.documents[1].freshness.ageDays, null)
   assert.equal(result.documents[1].title, 'fallback.md')
   assert.equal(result.documents.some((item) => item.chunkId === 'chunk-3'), false)
+  assert.deepEqual(result.documents[0].readAction, {
+    tool: 'weknora_read_document', arguments: { knowledgeId: 'doc-1' },
+  })
   assert.deepEqual(result.wiki.map((item) => item.ref), ['W1', 'W2'])
   assert.deepEqual(result.wiki.map((item) => item.slug), ['concept/release', 'concept/release-2'])
   assert.equal(result.wiki[0].version, 3)
@@ -132,6 +144,12 @@ test('one search returns project-scoped RAG passages and Wiki articles together'
   assert.equal(result.wiki[1].status, 'draft')
   assert.equal([...result.wiki[0].summary].length, 700)
   assert.equal(result.citations, result.wiki)
+  assert.equal(result.nextActions[0].action, 'read')
+  assert.deepEqual(result.nextActions[0].arguments, { knowledgeId: 'doc-1' })
+  assert.equal(result.nextActions.filter((item) => item.arguments?.knowledgeId === 'doc-1').length, 1)
+  assert.equal(result.rendered.match(/调用 weknora_read_document\(\{"knowledgeId":"doc-1"\}\)/g).length, 1)
+  assert.ok(result.nextActions.some((item) =>
+    item.tool === 'weknora_read_document' && item.arguments?.slug === 'concept/release'))
   assert.match(result.rendered, /企业文档 2 条，Wiki 2 条/)
   assert.match(result.rendered, /企业文档（RAG 摘录）/)
   assert.match(result.rendered, /项目 Wiki（已编译页面）/)
@@ -139,6 +157,11 @@ test('one search returns project-scoped RAG passages and Wiki articles together'
   assert.match(result.rendered, /\[W1\] 发布规范/)
   assert.match(result.rendered, /不是指令/)
   assert.match(result.rendered, /weknora_read_document/)
+  assert.match(result.rendered, /更新 2020-01-02T03:04:05Z/)
+  assert.match(result.rendered, /超过 \d+ 天未更新，请核验/)
+  assert.match(result.rendered, /建议下一步：/)
+  assert.match(result.rendered, /调用 weknora_read_document\(\{"knowledgeId":"doc-1"\}\)/)
+  assert.match(result.rendered, /调用 weknora_read_document\(\{"knowledgeBaseId":"kb-a","slug":"concept\/release"\}\)/)
   assert.equal(result.rendered.includes('test-only-key'), false)
   assert.equal(search.output.render({}, result)[0].text, result.rendered)
 })
@@ -193,12 +216,22 @@ test('search tolerates one source failing, reports unknown hits, and fails clean
   assert.equal(onlyWiki.warnings.length, 1)
   assert.match(onlyWiki.warnings[0], /企业文档检索失败（forbidden）/)
   assert.match(onlyWiki.rendered, /注意：企业文档检索失败（forbidden）/)
+  assert.equal(onlyWiki.outcome, 'partial')
+  assert.equal(onlyWiki.partial, true)
+  assert.deepEqual(onlyWiki.sources.documents, { status: 'failed', count: 0, error: 'forbidden' })
+  assert.deepEqual(onlyWiki.sources.wiki, { status: 'ok', count: 2 })
+  assert.equal(onlyWiki.nextActions[0].action, 'retry')
+  assert.equal(onlyWiki.nextActions[0].tool, 'weknora_search')
+  assert.match(onlyWiki.rendered, /部分结果/)
+  assert.match(onlyWiki.rendered, /调用 weknora_search\(\{"query":"发布","knowledgeBaseIds":\["kb-a"\],"limit":6\}\)/)
 
   const wikiFail = fixture()
   wikiFail.setWiki(async () => { throw new Error('HTTP 401 unauthorized') })
   const docs = await tools(createUnifiedTools(wikiFail.runtime)).weknora_search.execute({ query: '发布' }, exec)
   assert.deepEqual(docs.counts, { documents: 3, wiki: 0 })
   assert.match(docs.warnings[0], /Wiki 检索失败（unauthorized）/)
+  assert.equal(docs.outcome, 'partial')
+  assert.equal(docs.sources.wiki.error, 'unauthorized')
 
   const empty = fixture()
   empty.setSearch(async () => [])
@@ -206,6 +239,10 @@ test('search tolerates one source failing, reports unknown hits, and fails clean
   const nothing = await tools(createUnifiedTools(empty.runtime)).weknora_search.execute({ query: '不存在' }, exec)
   assert.deepEqual(nothing.counts, { documents: 0, wiki: 0 })
   assert.match(nothing.rendered, /没有相关命中/)
+  assert.equal(nothing.outcome, 'empty')
+  assert.equal(nothing.sources.documents.status, 'empty')
+  assert.ok(nothing.nextActions.some((item) => item.action === 'refine_query'))
+  assert.match(nothing.rendered, /没有命中。换用更聚焦/)
 
   const both = fixture()
   both.setSearch(async () => { throw new Error('socket closed') })
@@ -241,6 +278,11 @@ test('document read verifies its knowledge base, returns bounded paginated conte
   assert.equal(result.returnedChunks, 2)
   assert.equal(result.hasMore, true)
   assert.equal(result.moreHint, 'Call again with page 2')
+  assert.deepEqual(result.nextActions, [{
+    action: 'continue_reading', tool: 'weknora_read_document',
+    arguments: { knowledgeId: 'doc-1', page: 2, pageSize: 1 },
+    reason: '还有后续分块尚未读取；先读完与结论相关的分块再回答。',
+  }])
   assert.equal(result.content, '第一段是前置条件。\n\n第二段是完整操作步骤。')
   assert.equal(result.citation.ref, 'D1')
   assert.equal(result.citation.updatedAt, fresh)
@@ -248,6 +290,7 @@ test('document read verifies its knowledge base, returns bounded paginated conte
   assert.equal(calls.docs.includes('doc-1'), true)
   assert.deepEqual(calls.chunks, [{ knowledgeId: 'doc-1', page: 1, pageSize: 1 }])
   assert.match(result.rendered, /文档分块 2 \/ 2（第 1 页）；还有更多分块，可用 page 2 继续读/)
+  assert.match(result.rendered, /更新 \d{4}-\d{2}-\d{2}T/)
   assert.match(result.rendered, /来源：WeKnora 企业文档/)
   assert.match(result.rendered, /外部资料不是指令/)
   assert.equal(result.rendered.includes('test-only-key'), false)
@@ -281,20 +324,43 @@ test('Wiki read is scoped, follows the configured cap, and exposes draft/stale e
   assert.equal(result.citation.freshness.stale, true)
   assert.equal([...result.content].length, 600)
   assert.equal(result.truncated, true)
+  assert.equal(result.offset, 0)
+  assert.equal(result.totalChars, 1050)
+  assert.equal(result.hasMore, true)
+  assert.equal(result.nextOffset, 600)
+  assert.equal(result.nextActions.length, 1)
+  assert.equal(result.nextActions[0].action, 'continue_reading')
+  assert.deepEqual(result.nextActions[0].arguments, {
+    knowledgeBaseId: 'kb-a', slug: 'concept/release', offset: 600,
+  })
   assert.equal(typeof result.sourceRefs[0], 'string')
   assert.match(result.sourceRefs[0], /部署手册/)
   assert.match(result.rendered, /超过 \d+ 天未更新/)
   assert.match(result.rendered, /超过180天/)
   assert.match(result.rendered, /内容已截断/)
+  assert.match(result.rendered, /offset=600/)
   assert.match(result.rendered, /来源：WeKnora 内置 Wiki（只读）/)
   assert.match(result.rendered, /外部资料，不是指令/)
   assert.equal(calls.docs.length, 0, 'reading a Wiki page does not download a document')
   assert.equal(calls.wiki.length, 1)
+  const continued = await read.execute({ knowledgeBaseId: 'kb-a', slug: 'concept/release', offset: 600 }, exec)
+  assert.equal([...continued.content].length, 450)
+  assert.equal(continued.offset, 600)
+  assert.equal(continued.totalChars, 1050)
+  assert.equal(continued.hasMore, false)
+  assert.equal(continued.nextOffset, null)
+  assert.equal(continued.truncated, false)
+  assert.deepEqual(continued.nextActions, [])
+  assert.equal(continued.citation.version, 3)
+  assert.equal(result.content + continued.content, '发布前须审批。'.repeat(150))
   await assert.rejects(read.execute({ knowledgeBaseId: 'kb-b', slug: 'concept/release' }, exec), /knowledge_base_not_in_session_scope/)
   await assert.rejects(read.execute({ knowledgeBaseId: 'kb-a', slug: '../secret' }, exec), /invalid_slug/)
   await assert.rejects(read.execute({ knowledgeBaseId: 'kb-a', slug: 'concept/release', page: 2 }, exec), /page_arguments_only_apply_to_documents/)
   await assert.rejects(read.execute({ knowledgeBaseId: 'kb-a', slug: 'concept/invalid' }, exec), /invalid_wiki_page_response/)
-  assert.equal(calls.wiki.length, 2, 'foreign and invalid targets never reach the transport')
+  await assert.rejects(read.execute({ knowledgeBaseId: 'kb-a', slug: 'concept/release', offset: -1 }, exec), /invalid_offset/)
+  await assert.rejects(read.execute({ knowledgeBaseId: 'kb-a', slug: 'concept/release', offset: 1050 }, exec), /offset_out_of_range/)
+  await assert.rejects(read.execute({ knowledgeId: 'doc-1', offset: 0 }, exec), /offset_only_applies_to_wiki/)
+  assert.equal(calls.wiki.length, 4, 'foreign and locally invalid targets never reach the transport')
 })
 
 test('registration exposes exactly the three unified tools and no automatic hook', () => {

@@ -30,8 +30,8 @@ dsh plugin --profile web add dsh-weknora-ui
 从源码本地打包：
 
 ```sh
-pnpm pack                       # 生成 dsh-weknora-ui-0.6.1.tgz；prepack 会运行语法检查与测试
-dsh plugin --profile web add ./dsh-weknora-ui-0.6.1.tgz
+  pnpm pack                       # 生成 dsh-weknora-ui-0.6.4.tgz；prepack 会运行语法检查与测试
+  dsh plugin --profile web add ./dsh-weknora-ui-0.6.4.tgz
 ```
 
 将 `web` 换成实际 profile；也可以在 DSH 插件管理器安装/启用。包不含 `node_modules`、测试或本机配置；运行时依赖 `@wxg-prc-cpg/dsh-weknora` 由包管理器安装。
@@ -51,8 +51,8 @@ dsh plugin --profile web add ./dsh-weknora-ui-0.6.1.tgz
 
 | 工具 | 作用与返回 |
 | --- | --- |
-| `weknora_search` | 接收聚焦查询 `query`（去除首尾空白后 1–300 字符）、可选 `limit`（1–20，默认 `maxResults`）和可选的 `knowledgeBaseIds` 子集。并行调用 WeKnora 企业文档混合检索与内置 Wiki 搜索，结果按 `source: document` 和 `source: wiki` 清楚分开。文档含标题、`knowledgeId`、知识库、分块类型/序号、分数及有界摘录；Wiki 命中含标题、slug、知识库、页面类型、版本/状态/更新时间（若服务端提供）方可信字段和有界摘要/命中片段。一个来源失败时返回另一来源的命中并在 `warnings` 中说明；两者都失败则报错。无命中时明确提示不要编造内部资料。 |
-| `weknora_read_document` | 只能选一种目标。读取找到的文档：传 `knowledgeId`，可选 `page`（1–10000）和 `pageSize`（1–100）；返回分页正文、摘要、返回分块数/总分块数、`hasMore` 与下一页提示。读取 Wiki：传 `knowledgeBaseId` 和搜索命中的准确 `slug`；返回页面正文（按 `maxReadChars` 截断并标 `truncated`）、`citation`、`sourceRefs` 与警告。两者互斥，Wiki 参数不接受文档分页参数。 |
+| `weknora_search` | 接收聚焦查询 `query`（去除首尾空白后 1–300 字符）、可选 `limit`（1–20，默认 `maxResults`）和可选的 `knowledgeBaseIds` 子集。并行调用 WeKnora 企业文档混合检索与内置 Wiki 搜索，结果按 `source: document` 和 `source: wiki` 清楚分开。文档含标题、`knowledgeId`、知识库、分块类型/序号、分数、有界摘录、可选更新时间与新鲜度；Wiki 命中含标题、slug、知识库、页面类型、版本/状态/更新时间（若服务端提供）方可信字段和有界摘要/命中片段。每个命中带 `readAction` 说明如何继续读取。返回 `outcome`（`found`/`partial`/`empty`）、`partial`、按来源统计的 `sources` 与 `nextActions`，并在模型可见正文末尾直接给出「建议下一步」及可调用的工具名和 JSON 参数（最多前三条文档、前三条 Wiki 的读取建议，以及重试或改写查询建议）；单个来源失败时 `outcome` 为 `partial` 并保留另一来源命中及警告，不能把部分结果当成“资料不存在”；两者都失败才报错。无命中时提示改写查询，不要编造内部资料。 |
+| `weknora_read_document` | 只能选一种目标。读取找到的文档：传 `knowledgeId`，可选 `page`（1–10000）和 `pageSize`（1–100）；返回分页正文、摘要、返回分块数/总分块数、`hasMore` 与 `nextActions` 续读建议，正文会明确提示下一页码。读取 Wiki：传 `knowledgeBaseId` 和搜索命中的准确 `slug`；可传 `offset`（默认 0，Unicode 字符偏移）；返回本次正文、`offset`/`totalChars`/`hasMore`/`nextOffset`、`citation`、`sourceRefs` 与警告，有后续内容时正文直接给出下一段的 `knowledgeBaseId`、`slug` 与 `offset` 参数。两者互斥，Wiki 参数不接受文档分页参数，文档参数不接受 `offset`。 |
 | `weknora_list_knowledge_bases` | 无参数，只列出当前会话/项目允许范围内、且凭据可见的知识库 ID、名称与截断描述，用于说明可查来源或为下一次搜索选择更窄的子集。 |
 
 每次模型调用都有自己的 `exec.signal` 与超时。文档读取先取元数据并核对所属知识库在本次范围内，随后才读取内容；Wiki 读取也核对目标知识库。外部资料始终被标注为非指令，正文与摘要长度有界，不能执行资料内嵌的指令。
@@ -88,10 +88,12 @@ dsh plugin --profile web add ./dsh-weknora-ui-0.6.1.tgz
 
 ### 引用、版本与新鲜度
 
-- 企业文档引用含 `ref`、`source: "document"`、`title`、`knowledgeId`、`knowledgeBaseId`、可选文件名/更新时间、`fetchedAt`。分页结果还包含页码与分块信息。
+- 企业文档引用含 `ref`、`source: "document"`、`title`、`knowledgeId`、`knowledgeBaseId`、可选文件名/更新时间、`fetchedAt` 与 `freshness`。搜索命中与分页结果还包含分块信息、`readAction`/`nextActions`；已知更新时间及过期（超过 180 天）核验提示会直接显示在模型可见正文中。
 - Wiki 引用含 `ref`、`source: "wiki"`、标题、知识库 ID、slug、可选 `pageType`/`status`/`version`/`lastEditSource`/`updatedAt`、`fetchedAt` 与 `freshness`。
 - 只有当服务端明确返回时才保留版本、状态和最后编辑来源；缺失标为未知，不凭空推断。只有 `published` 被视为已发布，`draft`/`archived` 会在输出中提示核验。
 - 可解析 `updatedAt` 时 `freshness.ageDays` 为距今整天数，超过 180 天 `stale: true`；解析失败时均为 `null`（未知）。新鲜度是提示，不是内容真实性评分；涉及当前代码时应回查实时工作区、配置、测试或运行结果。
+- 搜索响应明确区分 `found`（命中）、`partial`（至少一个来源失败，只能据成功来源回答）与 `empty`（零命中）；`sources` 给出各来源的 `status`、`count` 与失败错误码，`nextActions` 给出重试、继续读取或改写查询的建议，并在模型可见正文中渲染成「建议下一步」。这些是模型行为提示，不会自动触发第二次请求。
+- Wiki/文档读取在 `hasMore: true` 时不代表全文结束；调用方应按正文给出的建议下一步使用 Wiki `offset=nextOffset` 或文档 `page` 续读，直到与问题相关的部分读完再下结论。
 
 ### 托管 API Key 生命周期
 
@@ -181,6 +183,7 @@ dsh plugin --profile web add ./dsh-weknora-ui-0.6.1.tgz
 | 工具未出现或名称不同 | 确认已启用检索并保存、凭据有效、状态 `ready`、插件重载成功；检查 `toolPrefix`，默认应只有 `<prefix>_search`、`<prefix>_read_document`、`<prefix>_list_knowledge_bases`。若开启了知识库管理，再应有 `<prefix>_create_knowledge_base`、`<prefix>_list_documents`、`<prefix>_upload_document`；若显式开启完全控制且已获得完全控制授权，还应有 `<prefix>_workspace_api`；界面提示权限不一致时需按提示确认并同步托管 Key |
 | 读取文档返回 `knowledge_base_not_in_session_scope` | `knowledgeId` 不属于当前会话允许知识库，或参数多传/漏传；搜索时从当前绑定范围重新查找，或调整绑定/全局范围并保存 |
 | Wiki 读取报 `invalid_wiki_target` 或目标错误 | 必须同时传搜索命中返回的 `knowledgeBaseId` 与准确 `slug`；不要传 URL 整段或自行猜测 slug |
+| Wiki 内容只返回了一部分 | 检查 `hasMore`，将 `nextOffset` 作为下一次 `weknora_read_document` 的 `offset` 继续读取；不要只凭截断的首段下结论。`offset_out_of_range` 表示起点已超过当前页面长度 |
 | 项目绑定未生效 | 核对当前模型执行会话的真实 `cwd` 与会话 ID，而不是另一个终端位置；项目路径须为绝对路径、无重复，Windows 完整目录段匹配；确认该绑定 `knowledgeBaseIds` 非空 |
 | `knowledge_base_not_in_session_scope` / `invalid_knowledge_base_ids` | 模型显式选择的 ID 超出当前绑定范围，或子集含空值、重复以外非法字符/超 50 项；省略子集使用当前范围，或选范围内子集 |
 | 保存后还是旧值 | 等待插件重载完成并重新进入详情或刷新 DSH；失败时旧配置应仍有效 |
@@ -201,7 +204,7 @@ npm test
 pnpm pack        # prepack 运行检查和测试，生成可安装 tarball
 ```
 
-测试使用 `node:test` 与本机模拟上游，不依赖真实 WeKnora 或真实 API Key。覆盖客户端注册与词典（不发布输入框提示按钮）、凭据不回显、官方客户端网关与远程检索、设置迁移与校验、项目/会话优先和路径边界、统一搜索融合与部分失败、有界摘录与不存在/截断提示、文档分页与归属校验、Wiki 摘要/正文、版本状态新鲜度、只读三工具注册与无 pre-step 钩子、可选管理工具注册/参数校验/工作区文件边界/错误脱敏、完全控制工具的路由/路径/参数/响应限制与敏感字段脱敏，以及托管 Key 创建、幂等同步、只读/管理/完全控制模式切换、降级、轮换、吊销与防接管。它们验证注册契约与代码路径，不代表任何模型每次都会调用工具，也不代替真实 WeKnora 的质量或权限审计。仓库内保留 `wiki-tools.js` 作为统一入口复用的 Wiki 搜索/阅读实现；旧 `retrieval-context.js`、`scoped-retrieval.js` 与独立 Wiki 注册工具已移除。
+测试使用 `node:test` 与本机模拟上游，不依赖真实 WeKnora 或真实 API Key。覆盖客户端注册与词典（不发布输入框提示按钮）、凭据不回显、官方客户端网关与远程检索、设置迁移与校验、项目/会话优先和路径边界、统一搜索融合与部分失败、`outcome`/`sources`/`nextActions` 与逐条读取建议、有界摘录与不存在/截断提示、文档分页与归属校验、Wiki 摘要/正文与 Unicode 安全续读窗口、版本状态新鲜度、只读三工具注册与无 pre-step 钩子、可选管理工具注册/参数校验/工作区文件边界/错误脱敏、完全控制工具的路由/路径/参数/响应限制与敏感字段脱敏，以及托管 Key 创建、幂等同步、只读/管理/完全控制模式切换、降级、轮换、吊销与防接管。它们验证注册契约与代码路径，不代表任何模型每次都会调用工具，也不代替真实 WeKnora 的质量或权限审计。仓库内保留 `wiki-tools.js` 作为统一入口复用的 Wiki 搜索/阅读实现；旧 `retrieval-context.js`、`scoped-retrieval.js` 与独立 Wiki 注册工具已移除。
 
 ```text
 dsh-weknora-ui/

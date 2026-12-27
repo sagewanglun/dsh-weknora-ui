@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import path from 'node:path'
 import {
-  WikiError, createWikiTransport, createWikiTools, pageCitation,
+  WikiError, createWikiTransport, createWikiTools, pageCitation, sliceWikiWindow,
   validateWikiSlug,
 } from '../wiki-tools.js'
 
@@ -185,6 +185,9 @@ test('wiki_read preserves page metadata, flags draft/stale evidence, and bounds 
   assert.equal(result.citation.lastEditSource, 'agent')
   assert.equal(result.citation.freshness.stale, true)
   assert.equal(result.truncated, true)
+  assert.equal(result.offset, 0)
+  assert.equal(result.nextOffset, 500)
+  assert.equal(result.hasMore, true)
   assert.equal(result.content.includes('TAIL_MARKER'), false)
   // No dangling high surrogate at the boundary.
   assert.equal(/[\uD800-\uDBFF]$/.test(result.content), false)
@@ -193,10 +196,60 @@ test('wiki_read preserves page metadata, flags draft/stale evidence, and bounds 
   assert.ok(result.warnings.some((line) => line.includes('180天')))
   assert.match(result.rendered, /BEGIN WIKI PAGE/)
   assert.match(result.rendered, /external|外部 Wiki 内容/ )
+  assert.match(result.rendered, /后续内容尚未读取，可传 offset=500/)
   assert.match(tool.output.render({}, result)[0].text, /C\+\+ scope/)
   assert.equal(result.rendered.includes(KEY), false)
+  const continued = await tool.execute({ knowledgeBaseId: 'kb-a', slug: 'concept/C++ scope', offset: result.nextOffset, maxChars: 500 }, exec)
+  assert.equal(continued.offset, 500)
+  assert.equal(continued.nextOffset, null)
+  assert.equal(continued.hasMore, false)
+  assert.equal(continued.truncated, false)
+  assert.equal(continued.content.includes('TAIL_MARKER'), true)
+  assert.equal(continued.rendered.includes('后续内容尚未读取'), false)
   await assert.rejects(tool.execute({ knowledgeBaseId: 'kb-a', slug: 'concept/../escape', maxChars: 500 }, exec), /invalid_slug/)
   await assert.rejects(tool.execute({ knowledgeBaseId: 'kb-a', slug: 'concept/ok', maxChars: 30000 }, exec), /invalid_max_chars/)
+  await assert.rejects(tool.execute({ knowledgeBaseId: 'kb-a', slug: 'concept/ok', offset: -1 }, exec), /invalid_offset/)
+})
+
+test('a bound Wiki read rejects a continuation offset beyond the fetched page', async () => {
+  const tool = createWikiTools(runtime({
+    transport: async () => ({
+      knowledge_base_id: 'kb-a', slug: 'concept/short', title: 'Short',
+      status: 'published', content: 'short content', page_type: 'concept',
+    }),
+  })).find((entry) => entry.name === 'weknora_wiki_read')
+  await assert.rejects(
+    tool.execute({ knowledgeBaseId: 'kb-a', slug: 'concept/short', offset: 100000 }, exec),
+    /offset_out_of_range/,
+  )
+})
+
+test('shared Wiki windows split Unicode safely and resume without gaps or overlaps', () => {
+  const text = '甲😀乙'.repeat(4)
+  let offset = 0
+  let joined = ''
+  let windows = 0
+  let last
+  do {
+    last = sliceWikiWindow(text, { offset, maxChars: 5 })
+    assert.equal(last.offset, offset)
+    assert.equal(last.totalChars, 12)
+    assert.ok([...last.content].length <= 5)
+    assert.equal(/[\uD800-\uDBFF]$/.test(last.content), false)
+    joined += last.content
+    windows += 1
+    offset = last.nextOffset
+  } while (last.hasMore && windows < 10)
+  assert.equal(windows, 3)
+  assert.equal(joined, text)
+  assert.equal(last.hasMore, false)
+  assert.equal(last.nextOffset, null)
+  assert.deepEqual(sliceWikiWindow('', { maxChars: 5 }), {
+    content: '', offset: 0, nextOffset: null, hasMore: false, totalChars: 0,
+  })
+  assert.throws(() => sliceWikiWindow(text, { offset: -1, maxChars: 5 }), /invalid_offset/)
+  assert.throws(() => sliceWikiWindow(text, { offset: 13, maxChars: 5 }), /offset_out_of_range/)
+  assert.throws(() => sliceWikiWindow(text, { maxChars: 0 }), /invalid_max_chars/)
 })
 
 test('wiki_read rejects a page owned by a KB outside the bound scope', async () => {
