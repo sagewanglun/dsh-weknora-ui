@@ -36,14 +36,6 @@ window.__ModuleLoader__.load({
       unreachableHint: 'DSH 内的网关已就绪，但无法连接配置的 WeKnora 前端。请确认服务已启动且地址可访问（默认地址为 http://127.0.0.1:80），然后重试。',
       upstreamLabel: '上游地址：',
       noProxy: '未能获取可用的网关地址',
-      askKnowledge: '问知识库',
-      askTitleReady: '在输入框插入一条 WeKnora 知识库检索指令',
-      askTitleLoading: '正在检查 WeKnora 对话检索…',
-      askTitleUnavailable: 'WeKnora 对话检索暂不可用',
-      askTitleMisconfigured: 'WeKnora 检索配置有误，请检查插件设置',
-      askFailedShort: '请重试',
-      askInsertFailed: '未能插入输入框，请再试一次。',
-      askPrompt: '请先检索 WeKnora 知识库，再基于检索到的资料回答我的问题，并注明引用来源：\n',
       retrievalReady: '对话检索已连接',
       retrievalLoading: '正在检查检索…',
       retrievalDisabled: '对话检索未启用',
@@ -53,7 +45,7 @@ window.__ModuleLoader__.load({
       retrievalUnreachable: '检索服务不可用',
       retrievalError: '检索状态异常',
       retrievalUnknown: '检索状态未知',
-      retrievalTipReady: '模型可在对话中调用 WeKnora 只读检索工具。',
+      retrievalTipReady: 'WeKnora 只读工具已就绪。Agent 会先查工作区，再按需检索内部文档。',
       retrievalTipLoading: '正在检查知识库检索工具是否可用。',
       retrievalTipDisabled: '可正常浏览知识库；如需在对话中检索，请在插件配置中启用 retrieval。',
       retrievalTipNotConfigured: '已启用对话检索，但尚未配置 API 凭据。',
@@ -80,11 +72,13 @@ window.__ModuleLoader__.load({
       configInvalidQuery: '前端地址不能包含 ? 查询参数或 # 片段。',
       configSaveFailed: '保存失败，原地址仍然有效。请稍后重试或检查插件日志。',
       configReloadHint: '保存会重新加载插件，已打开的 WeKnora 内嵌页面可能短暂断开。',
-      adminTag: '组织身份与检索设置',
-      adminStatusTitle: '对话检索与知识范围',
-      adminStatusDesc: '以下配置决定输入框的「问知识库」按钮、模型可调用的只读工具，以及回答前自动补充知识的范围。',
-      adminEnabled: '启用对话检索',
-      adminEnabledHint: '关闭后仅保留知识库页面，不向模型开放任何 WeKnora 工具。',
+      adminTag: '组织身份与知识设置',
+      adminStatusTitle: '按需企业知识检索',
+      adminStatusDesc: '模型需要时自主查询 WeKnora：一次搜索同时覆盖企业文档（RAG）与 Wiki，再按命中类型读取原文或页面。本插件不维护项目经验记忆，也不会每轮自动注入目录、摘录、简报或提供模型问答。',
+      adminAgentTitle: '企业知识按需检索',
+      adminAgentDesc: '先看当前工作区和实时结果；需要组织知识时，模型自主搜索 WeKnora。一次搜索同时覆盖文档 RAG 与 Wiki，再按命中类型读取原文或页面并标注来源、版本和时间。WeKnora 是共享企业知识源；项目经验与工作过程由 DSH 自身管理。',
+      adminEnabled: '启用企业知识工具',
+      adminEnabledHint: '关闭后仍可打开知识库页面，但模型不会获得 WeKnora 工具。',
       adminSessionChecking: '正在通过 DSH Host 检查 WeKnora 登录状态…',
       adminSignedOut: '尚未检测到知识库页面登录',
       adminSignedOutHint: '请先打开左侧「知识库」，在 WeKnora 内完成组织登录。验证令牌只保留在 DSH 后端内存里，不写入配置、日志或返回给浏览器。登录后点击重新检测。',
@@ -134,14 +128,41 @@ window.__ModuleLoader__.load({
       adminToolRead: '读取整篇文档',
       adminToolList: '列出知识库',
       adminToolAsk: '模型问答（ask）',
-      adminToolsManagedHint: '托管密钥仅允许 retrieve，因此只能启用前三个只读工具；模型问答保持关闭。',
-      adminAutoLabel: '回答前自动补充知识摘录',
-      adminAutoHint: '开启后，每个实质性提问会先按当前范围自动检索一次。有界的原文摘录作为参考消息注入，不替换你的问题，也不代表最终答案。',
+      adminToolsManagedHint: '统一只读工具：weknora_search 同时检索企业文档与 Wiki；weknora_read_document 按命中来源读取原文或 Wiki 页面；weknora_list_knowledge_bases 查看当前范围。',
+      adminAutoLabel: '按需检索（不自动注入）',
+      adminAutoHint: '模型只在任务需要时主动检索，不会每轮自动搜索或向提示词注入目录、简报。',
       adminAutoMax: '自动检索返回上限',
       adminAutoChunk: '单条摘录字符上限',
+      adminWikiTitle: '项目与会话知识范围',
+      adminWikiDesc: 'WeKnora 负责共享的企业文档与 Wiki；这里只决定工具可查的范围，不保存项目经验记忆，也不自动注入知识。优先级为会话、匹配当前工作目录的最长项目路径、全局默认。',
+      adminWikiEnabled: '启用内置 Wiki（统一检索始终包含 Wiki）',
+      adminWikiMax: '单次读取字符上限（500–30000）',
+      adminContextLabel: '自动注入当前项目的知识简报',
+      adminContextHint: '绑定只决定模型主动调用检索工具时可见的知识库范围；不会自动发起检索、调用模型或向问题添加上下文。',
+      adminContextEnable: '启用项目知识上下文',
+      adminContextInject: '处理提问前注入精简知识简报',
+      adminContextTimeout: '简报请求超时 ms',
+      adminProjectTitle: '项目绑定（按当前工作目录）',
+      adminProjectItem: '项目 #{n}',
+      adminProjectHint: '填写本机项目的绝对路径。可为项目选择独立知识库范围；未勾选时沿用全局范围。',
+      adminProjectPath: '项目绝对路径',
+      adminProjectLabel: '显示名称（可选）',
+      adminProjectKb: '项目知识库范围（未勾选则继承）',
+      adminProjectAdd: '添加项目绑定',
+      adminProjectRemove: '移除此项目',
+      adminProjectEmpty: '尚未绑定项目。',
+      adminSessionTitle: '会话绑定（可选，优先级最高）',
+      adminSessionItem: '会话 #{n}',
+      adminSessionHint: '填写 DSH 会话 ID。可单独指定知识库；未勾选时沿用项目或全局范围。',
+      adminSessionId: 'DSH 会话 ID',
+      adminSessionKb: '会话知识库范围（未勾选则继承）',
+      adminSessionAdd: '添加会话绑定',
+      adminSessionRemove: '移除此会话',
+      adminSessionEmpty: '尚未绑定会话。',
+      adminBindingResetKb: '清空此绑定的知识库范围',
       adminAdvanced: '高级检索参数',
-      adminMaxResults: '单次检索结果数（1–50）',
-      adminMaxChunk: '读取文档单段字符上限（100–8000）',
+      adminMaxResults: '单次检索结果数（1–20）',
+      adminMaxChunk: '检索摘录单条字符上限（100–8000）',
       adminReqTimeout: '检索请求超时 ms（100–120000）',
       adminChatTimeout: '模型问答超时 ms（100–600000）',
       adminResourceUrls: '是否返回资源 URL',
@@ -184,6 +205,8 @@ window.__ModuleLoader__.load({
       adminInvalidApiKey: 'API Key 须为 8–4096 个可打印 ASCII 字符，且不能包含空格。',
       adminInvalidScope: '知识库范围无效，最多选择 500 个。',
       adminInvalidInteger: '请填写有效整数，并确保自动摘录上限不超过对应的总上限。',
+      adminInvalidProject: '项目绑定无效：路径须为本机绝对路径、最多 100 条且不可重复；名称最多 80 字。',
+      adminInvalidSession: '会话绑定无效：会话 ID 必填、不可重复、最多 100 条；名称最多 80 字。',
       adminUnknownKb: '当前未列出的知识库（保留原有范围）；取消勾选可移除',
       adminNoCredential: '未保存检索凭据，输入框不会开放知识工具。',
     }
@@ -209,14 +232,6 @@ window.__ModuleLoader__.load({
       unreachableHint: 'The gateway inside DSH is ready, but it cannot reach the configured WeKnora frontend. Check that the service is running and reachable (the default is http://127.0.0.1:80), then retry.',
       upstreamLabel: 'Upstream address: ',
       noProxy: 'No usable gateway address was returned',
-      askKnowledge: 'Ask knowledge',
-      askTitleReady: 'Insert a WeKnora knowledge retrieval prompt into the input',
-      askTitleLoading: 'Checking WeKnora conversational retrieval…',
-      askTitleUnavailable: 'WeKnora conversational retrieval is unavailable',
-      askTitleMisconfigured: 'WeKnora retrieval is misconfigured. Check the plugin settings',
-      askFailedShort: 'Retry',
-      askInsertFailed: 'Could not insert into the input. Please try again.',
-      askPrompt: 'Search the WeKnora knowledge base first, then answer my question using the retrieved material and cite the sources:\n',
       retrievalReady: 'Chat retrieval connected',
       retrievalLoading: 'Checking retrieval…',
       retrievalDisabled: 'Chat retrieval off',
@@ -226,7 +241,7 @@ window.__ModuleLoader__.load({
       retrievalUnreachable: 'Retrieval service offline',
       retrievalError: 'Retrieval error',
       retrievalUnknown: 'Retrieval status unknown',
-      retrievalTipReady: 'The model can call WeKnora read-only retrieval tools in this conversation.',
+      retrievalTipReady: 'WeKnora read-only tools are ready. The agent checks the live workspace first and consults internal documentation on demand.',
       retrievalTipLoading: 'Checking whether the knowledge base retrieval tools are available.',
       retrievalTipDisabled: 'Browsing works normally. Enable retrieval in the plugin configuration to use the knowledge base in chat.',
       retrievalTipNotConfigured: 'Conversational retrieval is enabled, but no API credential has been configured.',
@@ -253,11 +268,13 @@ window.__ModuleLoader__.load({
       configInvalidQuery: 'The frontend address must not contain a ? query string or # fragment.',
       configSaveFailed: 'The save failed; the previous address is still in use. Retry or inspect the plugin logs.',
       configReloadHint: 'Saving reloads the plugin. An already open embedded WeKnora page may disconnect briefly.',
-      adminTag: 'Workspace identity and retrieval settings',
-      adminStatusTitle: 'Conversational retrieval and knowledge scope',
-      adminStatusDesc: 'These settings control the Ask knowledge composer button, which read-only tools the model can call, and what is automatically added before an answer.',
-      adminEnabled: 'Enable conversational retrieval',
-      adminEnabledHint: 'When off, only the knowledge page remains available; no WeKnora tools are exposed to the model.',
+      adminTag: 'Workspace identity and knowledge settings',
+      adminStatusTitle: 'On-demand enterprise knowledge',
+      adminStatusDesc: 'The model consults WeKnora only when a task needs it: one search covers enterprise documents (RAG) and Wiki together, then a typed read fetches the original passage or page. This plugin keeps no project-experience memory and does not inject directories, excerpts or briefs on every turn.',
+      adminAgentTitle: 'Knowledge for coding and research agents',
+      adminAgentDesc: 'Check the live workspace and current results first. When a task needs organizational knowledge, the model searches WeKnora on its own. One search covers document RAG and compiled Wiki; the follow-up read follows the hit type and reports source, version and update time. WeKnora is the shared enterprise source; the working process and project experience stay with DSH.',
+      adminEnabled: 'Enable enterprise knowledge tools',
+      adminEnabledHint: 'When off, the Knowledge page remains available but the model receives no WeKnora tools.',
       adminSessionChecking: 'Checking your WeKnora login through the DSH Host…',
       adminSignedOut: 'No login detected from the knowledge page',
       adminSignedOutHint: 'Open Knowledge on the left and complete workspace sign-in in WeKnora first. The verification token stays in DSH backend memory only; it is never written to config, logs, or returned to the browser. Recheck after signing in.',
@@ -307,14 +324,41 @@ window.__ModuleLoader__.load({
       adminToolRead: 'Read a whole document',
       adminToolList: 'List knowledge bases',
       adminToolAsk: 'Model Q&A (ask)',
-      adminToolsManagedHint: 'Managed keys only allow retrieve, so only the first three read-only tools can be enabled; model Q&A stays off.',
-      adminAutoLabel: 'Add knowledge excerpts before an answer',
-      adminAutoHint: 'When enabled, each substantive question triggers one automatic search within this scope. Bounded original excerpts are injected as a reference message; your question is not replaced and the excerpts are not a final answer.',
+      adminToolsManagedHint: 'Three read-only tools: weknora_search queries enterprise documents and Wiki together; weknora_read_document reads the original document or Wiki page according to the hit; weknora_list_knowledge_bases shows the current scope.',
+      adminAutoLabel: 'On-demand retrieval (no automatic injection)',
+      adminAutoHint: 'The model retrieves only when a task needs it. No automatic search, Wiki index or brief is injected on every turn.',
       adminAutoMax: 'Automatic search result limit',
       adminAutoChunk: 'Characters per excerpt',
+      adminWikiTitle: 'Project and session knowledge scope',
+      adminWikiDesc: 'WeKnora owns shared enterprise documents and Wiki. These settings only bound what the tools may query; they store no project-experience memory and inject no knowledge. Precedence is session, longest matching project path for the current working directory, then global default.',
+      adminWikiEnabled: 'Enable built-in Wiki (always included in unified search)',
+      adminWikiMax: 'Characters per document or Wiki read (500–30000)',
+      adminContextLabel: 'Add a compact brief for the current project',
+      adminContextHint: 'Bindings only determine which knowledge bases a model-initiated tool call can see. Nothing searches automatically, calls a model, or appends context to your question.',
+      adminContextEnable: 'Enable project knowledge context',
+      adminContextInject: 'Inject the compact brief before processing a question',
+      adminContextTimeout: 'Brief request timeout, ms',
+      adminProjectTitle: 'Project bindings (by current working directory)',
+      adminProjectItem: 'Project #{n}',
+      adminProjectHint: 'Enter an absolute workspace path on this machine. Choose project-specific knowledge bases, or leave all unchecked to inherit the global scope.',
+      adminProjectPath: 'Absolute project path',
+      adminProjectLabel: 'Display name (optional)',
+      adminProjectKb: 'Project knowledge bases (unchecked inherits)',
+      adminProjectAdd: 'Add project binding',
+      adminProjectRemove: 'Remove this project',
+      adminProjectEmpty: 'No project bindings yet.',
+      adminSessionTitle: 'Session bindings (optional, highest priority)',
+      adminSessionItem: 'Session #{n}',
+      adminSessionHint: 'Enter a DSH session id. Choose its knowledge bases, or leave all unchecked to inherit the project or global scope.',
+      adminSessionId: 'DSH session id',
+      adminSessionKb: 'Session knowledge bases (unchecked inherits)',
+      adminSessionAdd: 'Add session binding',
+      adminSessionRemove: 'Remove this session',
+      adminSessionEmpty: 'No session bindings yet.',
+      adminBindingResetKb: 'Clear this binding’s knowledge-base scope',
       adminAdvanced: 'Advanced retrieval parameters',
-      adminMaxResults: 'Search results per call (1–50)',
-      adminMaxChunk: 'Characters per document read section (100–8000)',
+      adminMaxResults: 'Search results per call (1–20)',
+      adminMaxChunk: 'Characters per retrieved excerpt (100–8000)',
       adminReqTimeout: 'Retrieval request timeout, ms (100–120000)',
       adminChatTimeout: 'Model Q&A timeout, ms (100–600000)',
       adminResourceUrls: 'Return resource URLs',
@@ -357,6 +401,8 @@ window.__ModuleLoader__.load({
       adminInvalidApiKey: 'The API key must be 8–4096 printable ASCII characters with no spaces.',
       adminInvalidScope: 'The knowledge base scope is invalid or exceeds 500 entries.',
       adminInvalidInteger: 'Enter valid integers and keep automatic excerpt limits within their corresponding total limits.',
+      adminInvalidProject: 'Invalid project binding: use absolute paths, at most 100 unique entries, and labels of at most 80 characters.',
+      adminInvalidSession: 'Invalid session binding: a unique non-empty session id is required, at most 100 entries, and labels of at most 80 characters.',
       adminUnknownKb: 'Knowledge base not currently listed (kept from saved scope); uncheck to remove',
       adminNoCredential: 'No retrieval credential is saved; knowledge tools are not exposed.',
     }
@@ -499,6 +545,10 @@ window.__ModuleLoader__.load({
       invalid_agent_id: 'adminInvalidId',
       invalid_tenant_id: 'adminInvalidId',
       invalid_auto: 'adminInvalidNumber',
+      invalid_wiki: 'adminInvalidInteger',
+      invalid_context: 'adminInvalidInteger',
+      invalid_context_projects: 'adminInvalidProject',
+      invalid_context_sessions: 'adminInvalidSession',
       enable_required: 'adminNeedEnable',
       managed_requires_default_endpoint: 'adminNeedDefaultEndpoint',
       session_expired: 'adminSessionExpired',
@@ -532,13 +582,12 @@ window.__ModuleLoader__.load({
     function normalizeAdminSnapshot(data, responseOk = true) {
       if (!responseOk || !record(data) || data.ok !== true) return null
       const raw = record(data.settings) ? data.settings : {}
-      const rawTools = record(raw.tools) ? raw.tools : {}
-      const rawAuto = record(raw.auto) ? raw.auto : {}
+      const rawScope = record(raw.scope) ? raw.scope : {}
       const rawManaged = record(raw.managed) ? raw.managed : null
-      const maxResults = boundedInt(raw.maxResults, 8, 1, 50)
+      const maxResults = boundedInt(raw.maxResults, 8, 1, 20)
       const maxChunkChars = boundedInt(raw.maxChunkChars, 1200, 100, 8000)
+      const maxReadChars = boundedInt(raw.maxReadChars, 12000, 500, 30000)
       const requestTimeoutMs = boundedInt(raw.requestTimeoutMs, 30000, 100, 120000)
-      const chatTimeoutMs = boundedInt(raw.chatTimeoutMs, 300000, 100, 600000)
       const settings = {
         enabled: raw.enabled === true,
         baseUrl: safeString(raw.baseUrl, 2048),
@@ -549,29 +598,34 @@ window.__ModuleLoader__.load({
           workspaceName: safeString(rawManaged.workspaceName, 100),
           createdAt: safeString(rawManaged.createdAt, 40),
         } : null,
-        tools: {
-          listKnowledgeBases: rawTools.listKnowledgeBases !== false,
-          search: rawTools.search !== false,
-          readDocument: rawTools.readDocument !== false,
-          ask: rawTools.ask === true,
-        },
         knowledgeBaseIds: Array.isArray(raw.knowledgeBaseIds)
           ? [...new Set(raw.knowledgeBaseIds.filter((entry) => typeof entry === 'string' && entry.length <= 128))].slice(0, 500)
           : [],
         maxResults,
         maxChunkChars,
+        maxReadChars,
         requestTimeoutMs,
-        chatTimeoutMs,
-        resourceUrls: raw.resourceUrls === 'public' ? 'public' : 'handle',
         toolPrefix: /^[a-z][a-z0-9_]{0,31}$/.test(raw.toolPrefix) ? raw.toolPrefix : 'weknora',
-        agentId: safeString(raw.agentId, 128),
         tenantId: safeString(raw.tenantId, 128),
-        auto: {
-          enabled: rawAuto.enabled === true,
-          maxResults: boundedInt(rawAuto.maxResults, Math.min(4, maxResults), 1, maxResults),
-          maxChunkChars: boundedInt(rawAuto.maxChunkChars, Math.min(1200, maxChunkChars), 100, maxChunkChars),
-          timeoutMs: boundedInt(rawAuto.timeoutMs, Math.min(8000, requestTimeoutMs), 50, requestTimeoutMs),
-          minQueryChars: boundedInt(rawAuto.minQueryChars, 4, 1, 100),
+        scope: {
+          projects: Array.isArray(rawScope.projects)
+            ? rawScope.projects.filter(record).map((entry) => ({
+                ...(safeString(entry.label, 80) ? { label: safeString(entry.label, 80) } : {}),
+                path: safeString(entry.path, 1000),
+                knowledgeBaseIds: Array.isArray(entry.knowledgeBaseIds)
+                  ? [...new Set(entry.knowledgeBaseIds.filter((id) => typeof id === 'string' && id.length <= 128))].slice(0, 500)
+                  : [],
+              })).filter((entry) => entry.path !== '').slice(0, 100)
+            : [],
+          sessions: Array.isArray(rawScope.sessions)
+            ? rawScope.sessions.filter(record).map((entry) => ({
+                ...(safeString(entry.label, 80) ? { label: safeString(entry.label, 80) } : {}),
+                sessionId: safeString(entry.sessionId, 256),
+                knowledgeBaseIds: Array.isArray(entry.knowledgeBaseIds)
+                  ? [...new Set(entry.knowledgeBaseIds.filter((id) => typeof id === 'string' && id.length <= 128))].slice(0, 500)
+                  : [],
+              })).filter((entry) => entry.sessionId !== '').slice(0, 100)
+            : [],
         },
         effectiveBaseUrl: safeString(raw.effectiveBaseUrl, 2048),
       }
@@ -608,34 +662,30 @@ window.__ModuleLoader__.load({
 
     function adminFormFromSettings(settings) {
       const value = record(settings) ? settings : {}
-      const tools = record(value.tools) ? value.tools : {}
-      const auto = record(value.auto) ? value.auto : {}
+      const scope = record(value.scope) ? value.scope : {}
       return {
         enabled: value.enabled === true,
         baseUrl: typeof value.baseUrl === 'string' ? value.baseUrl : '',
         apiKey: '',
         clearCredential: false,
-        tools: {
-          search: tools.search !== false,
-          readDocument: tools.readDocument !== false,
-          listKnowledgeBases: tools.listKnowledgeBases !== false,
-          ask: tools.ask === true,
-        },
         knowledgeBaseIds: Array.isArray(value.knowledgeBaseIds) ? [...value.knowledgeBaseIds] : [],
-        maxResults: String(boundedInt(value.maxResults, 8, 1, 50)),
+        maxResults: String(boundedInt(value.maxResults, 8, 1, 20)),
         maxChunkChars: String(boundedInt(value.maxChunkChars, 1200, 100, 8000)),
+        maxReadChars: String(boundedInt(value.maxReadChars, 12000, 500, 30000)),
         requestTimeoutMs: String(boundedInt(value.requestTimeoutMs, 30000, 100, 120000)),
-        chatTimeoutMs: String(boundedInt(value.chatTimeoutMs, 300000, 100, 600000)),
-        resourceUrls: value.resourceUrls === 'public' ? 'public' : 'handle',
         toolPrefix: typeof value.toolPrefix === 'string' && value.toolPrefix ? value.toolPrefix : 'weknora',
-        agentId: typeof value.agentId === 'string' ? value.agentId : '',
         tenantId: typeof value.tenantId === 'string' ? value.tenantId : '',
-        auto: {
-          enabled: auto.enabled === true,
-          maxResults: String(boundedInt(auto.maxResults, 4, 1, 50)),
-          maxChunkChars: String(boundedInt(auto.maxChunkChars, 1200, 100, 8000)),
-          timeoutMs: String(boundedInt(auto.timeoutMs, 8000, 50, 120000)),
-          minQueryChars: String(boundedInt(auto.minQueryChars, 4, 1, 100)),
+        scope: {
+          projects: Array.isArray(scope.projects) ? scope.projects.map((entry) => ({
+            label: typeof entry?.label === 'string' ? entry.label : '',
+            path: typeof entry?.path === 'string' ? entry.path : '',
+            knowledgeBaseIds: Array.isArray(entry?.knowledgeBaseIds) ? [...entry.knowledgeBaseIds] : [],
+          })) : [],
+          sessions: Array.isArray(scope.sessions) ? scope.sessions.map((entry) => ({
+            label: typeof entry?.label === 'string' ? entry.label : '',
+            sessionId: typeof entry?.sessionId === 'string' ? entry.sessionId : '',
+            knowledgeBaseIds: Array.isArray(entry?.knowledgeBaseIds) ? [...entry.knowledgeBaseIds] : [],
+          })) : [],
         },
       }
     }
@@ -645,11 +695,6 @@ window.__ModuleLoader__.load({
     }
 
     function validateAdminForm(form, options = {}) {
-      const tools = form?.tools || {}
-      if (!Object.values(tools).some((enabled) => enabled === true)) return { ok: false, key: 'adminInvalidNoTool' }
-      if ((options.managedCredential || options.forProvision) && tools.ask === true) {
-        return { ok: false, key: 'adminInvalidManagedAsk' }
-      }
       if (options.forProvision && form.enabled !== true) return { ok: false, key: 'adminNeedEnable' }
       if (options.forProvision && String(form.baseUrl || '').trim() !== '') return { ok: false, key: 'adminNeedDefaultEndpoint' }
       if (options.managedCredential && String(form.apiKey || '').trim() !== '') return { ok: false, key: 'adminInvalidManualManaged' }
@@ -674,26 +719,44 @@ window.__ModuleLoader__.load({
       }
       const maxResults = int(form.maxResults)
       const maxChunkChars = int(form.maxChunkChars)
+      const maxReadChars = int(form.maxReadChars)
       const requestTimeoutMs = int(form.requestTimeoutMs)
-      const chatTimeoutMs = int(form.chatTimeoutMs)
-      if (!(maxResults >= 1 && maxResults <= 50 && maxChunkChars >= 100 && maxChunkChars <= 8000
-        && requestTimeoutMs >= 100 && requestTimeoutMs <= 120000 && chatTimeoutMs >= 100 && chatTimeoutMs <= 600000)) {
+      if (!(maxResults >= 1 && maxResults <= 20 && maxChunkChars >= 100 && maxChunkChars <= 8000
+        && maxReadChars >= 500 && maxReadChars <= 30000 && requestTimeoutMs >= 100 && requestTimeoutMs <= 120000)) {
         return { ok: false, key: 'adminInvalidInteger' }
       }
       if (!/^[a-z][a-z0-9_]{0,31}$/.test(form.toolPrefix)) return { ok: false, key: 'adminInvalidPrefix' }
-      for (const id of [form.agentId, form.tenantId]) {
-        if (String(id || '').trim().length > 128 || /[\u0000-\u001F\u007F]/.test(id || '')) return { ok: false, key: 'adminInvalidId' }
+      const tenantId = String(form.tenantId || '').trim()
+      if (tenantId.length > 128 || /[\u0000-\u001F\u007F]/.test(tenantId)) {
+        return { ok: false, key: 'adminInvalidId' }
       }
-      const auto = form.auto || {}
-      if (auto.enabled) {
-        const autoMax = int(auto.maxResults)
-        const autoChunk = int(auto.maxChunkChars)
-        const autoTimeout = int(auto.timeoutMs)
-        const minQueryChars = int(auto.minQueryChars)
-        if (!(autoMax >= 1 && autoMax <= maxResults && autoChunk >= 100 && autoChunk <= maxChunkChars
-          && autoTimeout >= 50 && autoTimeout <= requestTimeoutMs && minQueryChars >= 1 && minQueryChars <= 100)) {
-          return { ok: false, key: 'adminInvalidInteger' }
+      const scope = record(form.scope) ? form.scope : {}
+      const invalidId = (value) => typeof value !== 'string' || value.trim() === '' || value.length > 128 || /[\u0000-\u001F\u007F]/.test(value)
+      const bindingLabel = (value) => typeof value === 'string' && value.trim().length <= 80 && !/[\u0000-\u001F\u007F]/.test(value)
+      if (!Array.isArray(scope.projects) || scope.projects.length > 100) return { ok: false, key: 'adminInvalidProject' }
+      const absolutePath = (value) => /^(?:[a-zA-Z]:[\\/]|\\\\|\/)/.test(value)
+      const seenPaths = new Set()
+      for (const entry of scope.projects) {
+        if (!record(entry) || !bindingLabel(entry.label) || !Array.isArray(entry.knowledgeBaseIds)
+          || entry.knowledgeBaseIds.length > 500 || entry.knowledgeBaseIds.some(invalidId)) return { ok: false, key: 'adminInvalidProject' }
+        const rawPath = typeof entry.path === 'string' ? entry.path.trim() : ''
+        if (!rawPath || rawPath.length > 1000 || /[\u0000-\u001F\u007F]/.test(rawPath) || !absolutePath(rawPath)) {
+          return { ok: false, key: 'adminInvalidProject' }
         }
+        const pathKey = rawPath.replace(/[\\/]+$/, '').toLowerCase()
+        if (seenPaths.has(pathKey)) return { ok: false, key: 'adminInvalidProject' }
+        seenPaths.add(pathKey)
+      }
+      if (!Array.isArray(scope.sessions) || scope.sessions.length > 100) return { ok: false, key: 'adminInvalidSession' }
+      const seenSessions = new Set()
+      for (const entry of scope.sessions) {
+        if (!record(entry) || !bindingLabel(entry.label) || !Array.isArray(entry.knowledgeBaseIds)
+          || entry.knowledgeBaseIds.length > 500 || entry.knowledgeBaseIds.some(invalidId)) return { ok: false, key: 'adminInvalidSession' }
+        const sessionId = typeof entry.sessionId === 'string' ? entry.sessionId.trim() : ''
+        if (!sessionId || sessionId.length > 256 || /[\u0000-\u001F\u007F]/.test(sessionId) || seenSessions.has(sessionId)) {
+          return { ok: false, key: 'adminInvalidSession' }
+        }
+        seenSessions.add(sessionId)
       }
       return { ok: true }
     }
@@ -708,31 +771,34 @@ window.__ModuleLoader__.load({
       const key = managed ? '' : String(form.apiKey || '').trim()
       const baseUrl = String(form.baseUrl || '').trim()
       const id = (value) => String(value ?? '').trim()
+      const scope = record(form.scope) ? form.scope : {}
+      const ids = (values) => [...new Set((Array.isArray(values) ? values : []).map(id).filter(Boolean))].slice(0, 500)
       const retrieval = {
         enabled: form.enabled === true,
-        tools: { ...form.tools },
-        knowledgeBaseIds: [...new Set(form.knowledgeBaseIds.map(id).filter(Boolean))].slice(0, 500),
+        knowledgeBaseIds: ids(form.knowledgeBaseIds),
         maxResults: Number(id(form.maxResults)),
         maxChunkChars: Number(id(form.maxChunkChars)),
+        maxReadChars: Number(id(form.maxReadChars)),
         requestTimeoutMs: Number(id(form.requestTimeoutMs)),
-        chatTimeoutMs: Number(id(form.chatTimeoutMs)),
-        resourceUrls: form.resourceUrls === 'public' ? 'public' : 'handle',
         toolPrefix: id(form.toolPrefix),
-        auto: form.auto?.enabled === true ? {
-          enabled: true,
-          maxResults: Number(id(form.auto.maxResults)),
-          maxChunkChars: Number(id(form.auto.maxChunkChars)),
-          timeoutMs: Number(id(form.auto.timeoutMs)),
-          minQueryChars: Number(id(form.auto.minQueryChars) || '4'),
-        } : { enabled: false },
+        scope: {
+          projects: (Array.isArray(scope.projects) ? scope.projects : []).map((entry) => ({
+            ...(String(entry.label || '').trim() !== '' ? { label: String(entry.label).trim() } : {}),
+            path: String(entry.path || '').trim(),
+            knowledgeBaseIds: ids(entry.knowledgeBaseIds),
+          })),
+          sessions: (Array.isArray(scope.sessions) ? scope.sessions : []).map((entry) => ({
+            ...(String(entry.label || '').trim() !== '' ? { label: String(entry.label).trim() } : {}),
+            sessionId: String(entry.sessionId || '').trim(),
+            knowledgeBaseIds: ids(entry.knowledgeBaseIds),
+          })),
+        },
       }
       if (key !== '') retrieval.apiKey = key
       else if (!managed && form.clearCredential === true) retrieval.clearCredential = true
       if (baseUrl !== '') retrieval.baseUrl = baseUrl
-      for (const field of ['agentId', 'tenantId']) {
-        const value = id(form[field])
-        if (value !== '') retrieval[field] = value
-      }
+      const tenantId = id(form.tenantId)
+      if (tenantId !== '') retrieval.tenantId = tenantId
       if (options.includeUpstream === true) {
         return { upstream: id(form.upstream), retrieval }
       }
@@ -968,53 +1034,6 @@ window.__ModuleLoader__.load({
 }
 @media (prefers-reduced-motion: reduce) {
   .dsh-weknora-spinner { animation-duration: 1.8s; }
-}
-`
-
-    const ASK_CSS = `
-.dsh-weknora-ask {
-  height: 28px;
-  box-sizing: border-box;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  padding: 0 9px;
-  margin: 0;
-  border: 1px solid var(--dsw-alias-border-l1);
-  border-radius: 7px;
-  background: transparent;
-  color: var(--dsw-alias-label-secondary);
-  font: inherit;
-  font-size: 12px;
-  line-height: 1;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: background-color .15s ease, color .15s ease, border-color .15s ease;
-}
-.dsh-weknora-ask:hover:not(:disabled) {
-  background: var(--dsw-alias-bg-layer-2);
-  border-color: var(--dsw-alias-border-l2);
-  color: var(--dsw-alias-label-primary);
-}
-.dsh-weknora-ask:focus-visible {
-  outline: 2px solid var(--dsw-alias-brand-primary);
-  outline-offset: 1px;
-}
-.dsh-weknora-ask.is-ready {
-  color: var(--dsw-alias-label-primary);
-  border-color: var(--dsw-alias-border-l2);
-}
-.dsh-weknora-ask:disabled {
-  opacity: .55;
-  cursor: not-allowed;
-}
-.dsh-weknora-ask.is-failed {
-  color: var(--dsw-alias-state-error-primary);
-  border-color: var(--dsw-alias-state-error-primary);
-}
-@media (prefers-reduced-motion: reduce) {
-  .dsh-weknora-ask { transition: none; }
 }
 `
 
@@ -1346,6 +1365,33 @@ window.__ModuleLoader__.load({
 .dsh-weknora-admin-pill.is-good { color: var(--dsw-alias-state-success-primary, #1a9b65); }
 .dsh-weknora-admin-pill.is-warn { color: #c88719; }
 .dsh-weknora-admin-pill.is-bad { color: var(--dsw-alias-state-error-primary); }
+.dsh-weknora-bindings { margin-top: 16px; }
+.dsh-weknora-binding-section-title {
+  margin: 0 0 8px;
+  color: var(--dsw-alias-label-primary);
+  font-size: 13px;
+  font-weight: 600;
+}
+.dsh-weknora-binding {
+  margin-top: 10px;
+  padding: 12px;
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: 10px;
+  background: var(--dsw-alias-bg-layer-1);
+}
+.dsh-weknora-binding-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.dsh-weknora-binding-title { font-size: 12px; font-weight: 600; color: var(--dsw-alias-label-primary); }
+.dsh-weknora-binding .dsh-weknora-admin-fieldset { margin-top: 12px; }
+.dsh-weknora-binding-scope-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.dsh-weknora-binding-scope-head > legend { float: left; }
+.dsh-weknora-binding-scope-head .dsh-weknora-config-link { border: 0; padding: 0; background: transparent; font: inherit; font-size: 11px; }
+.dsh-weknora-binding .dsh-weknora-admin-note { margin-bottom: 0; }
 .dsh-weknora-admin-divider { height: 1px; margin: 14px 0; background: var(--dsw-alias-border-l1); }
 .dsh-weknora-config-input[type="password"] { letter-spacing: .08em; }
 @media (max-width: 640px) {
@@ -1471,73 +1517,6 @@ window.__ModuleLoader__.load({
       },
       h('span', { className: 'dsh-weknora-retrieval-dot', 'aria-hidden': 'true' }),
       h('span', { className: 'dsh-weknora-retrieval-text' }, t(meta.label)))
-    }
-
-    /**
-     * Capture the current draft insertion point and insert plain text through
-     * the public InputActions. Any stale revision or missing action reports a
-     * failure instead of writing to an internal store or sending a message.
-     */
-    function insertKnowledgePrompt(actions, prompt) {
-      try {
-        if (!actions || typeof actions.captureInsertion !== 'function'
-          || typeof actions.insertText !== 'function') return false
-        const span = actions.captureInsertion()
-        return actions.insertText(prompt, span) === true
-      } catch {
-        return false
-      }
-    }
-
-    /**
-     * Keep the composer uncluttered when chat retrieval is intentionally off
-     * or has never been configured. Other failures remain discoverable: the
-     * control stays disabled with an explanation in the panel and tooltip.
-     */
-    function shouldShowAskButton(status) {
-      return status !== 'disabled' && status !== 'not_configured'
-    }
-
-    /**
-     * Compact composer control. A click inserts an editable instruction into
-     * the Session draft through the public InputActions; it never sends a
-     * message, touches private stores, or manipulates the editor DOM.
-     */
-    function WeKnoraAskButton(props) {
-      const [, forceLocale] = React.useReducer((value) => value + 1, 0)
-      React.useEffect(() => subscribeLocale(() => forceLocale()), [])
-      const snapshot = useRetrievalStatus()
-      const [insertFailed, setInsertFailed] = React.useState(false)
-      React.useEffect(() => {
-        if (!insertFailed) return undefined
-        const timer = window.setTimeout(() => setInsertFailed(false), 3000)
-        return () => window.clearTimeout(timer)
-      }, [insertFailed])
-
-      const status = snapshot.status
-      if (!shouldShowAskButton(status)) return null
-      const meta = retrievalMeta(status)
-      const actions = props?.inputActions
-      const canInsert = status === 'ready' && Boolean(actions)
-        && typeof actions.captureInsertion === 'function' && typeof actions.insertText === 'function'
-      const title = insertFailed ? t('askInsertFailed') : canInsert ? t('askTitleReady') : t(meta.tip)
-      const handleClick = () => {
-        if (!canInsert) return
-        setInsertFailed(!insertKnowledgePrompt(actions, t('askPrompt')))
-      }
-      return h(React.Fragment, null,
-        h('style', { dangerouslySetInnerHTML: { __html: ASK_CSS } }),
-        h('button', {
-          type: 'button',
-          className: `dsh-weknora-ask${canInsert ? ' is-ready' : ''}${insertFailed ? ' is-failed' : ''}`,
-          disabled: !canInsert,
-          onClick: handleClick,
-          title,
-          'aria-label': title,
-        },
-        h(BookGlyph, { size: 14, active: canInsert }),
-        h('span', { className: 'dsh-weknora-ask-label', 'aria-live': 'polite' },
-          t(insertFailed ? 'askFailedShort' : 'askKnowledge'))))
     }
 
     function LoadingState({ slow }) {
@@ -1752,7 +1731,7 @@ window.__ModuleLoader__.load({
       const ownerReady = authenticatedWorkspace && workspace.canProvision === true
       const dirty = adminFormSignature(form, managedCredential) !== baseline
       const locked = busy !== null || !editable
-      const provisionReady = form.enabled === true && form.tools.ask !== true && String(form.baseUrl || '').trim() === ''
+      const provisionReady = form.enabled === true && String(form.baseUrl || '').trim() === ''
       const noticeRole = message?.tone === 'error' ? 'alert' : 'status'
       const visibleBases = snapshot?.provision?.knowledgeBases || []
       const knownIds = new Set(visibleBases.map((base) => base.id))
@@ -1763,14 +1742,50 @@ window.__ModuleLoader__.load({
         setForm((previous) => ({ ...previous, ...patch }))
         clearNotice()
       }
-      function updateTool(name, value) {
-        setForm((previous) => ({ ...previous, tools: { ...previous.tools, [name]: value } }))
+      function updateNumber(name, value) {
+        setForm((previous) => ({ ...previous, [name]: value }))
         clearNotice()
       }
-      function updateNumber(section, name, value) {
-        setForm((previous) => section === 'auto'
-          ? { ...previous, auto: { ...previous.auto, [name]: value } }
-          : { ...previous, [name]: value })
+      function updateBinding(kind, index, patch) {
+        setForm((previous) => ({
+          ...previous,
+          scope: {
+            ...previous.scope,
+            [kind]: previous.scope[kind].map((entry, position) => position === index ? { ...entry, ...patch } : entry),
+          },
+        }))
+        clearNotice()
+      }
+      function addBinding(kind) {
+        setForm((previous) => {
+          if (previous.scope[kind].length >= 100) return previous
+          const empty = kind === 'projects'
+            ? { label: '', path: '', knowledgeBaseIds: [] }
+            : { label: '', sessionId: '', knowledgeBaseIds: [] }
+          return { ...previous, scope: { ...previous.scope, [kind]: [...previous.scope[kind], empty] } }
+        })
+        clearNotice()
+      }
+      function removeBinding(kind, index) {
+        setForm((previous) => ({
+          ...previous,
+          scope: { ...previous.scope, [kind]: previous.scope[kind].filter((_, position) => position !== index) },
+        }))
+        clearNotice()
+      }
+      function toggleBindingBase(kind, index, id, checked) {
+        setForm((previous) => ({
+          ...previous,
+          scope: {
+            ...previous.scope,
+            [kind]: previous.scope[kind].map((entry, position) => position === index ? {
+              ...entry,
+              knowledgeBaseIds: checked
+                ? [...new Set([...entry.knowledgeBaseIds, id])]
+                : entry.knowledgeBaseIds.filter((candidate) => candidate !== id),
+            } : entry),
+          },
+        }))
         clearNotice()
       }
       function toggleBase(id, checked) {
@@ -1940,7 +1955,6 @@ window.__ModuleLoader__.load({
             h('p', { className: 'dsh-weknora-admin-note' }, t('adminManagedKbHint')),
             managedCredential ? h('p', { className: 'dsh-weknora-admin-note' }, t('adminRotateHint')) : null,
             !form.enabled ? h('div', { className: 'dsh-weknora-config-msg is-warning', role: 'status' }, h('span', null, t('adminNeedEnable'))) : null,
-            form.tools.ask ? h('div', { className: 'dsh-weknora-config-msg is-warning', role: 'status' }, h('span', null, t('adminInvalidManagedAsk'))) : null,
             String(form.baseUrl || '').trim() !== ''
               ? h('p', { className: 'dsh-weknora-admin-note' }, t('adminNeedDefaultEndpoint')) : null,
             h('label', { className: 'dsh-weknora-admin-check' },
@@ -1999,18 +2013,6 @@ window.__ModuleLoader__.load({
                 h('span', null, t('adminClear')))
             : null))
 
-      const toolDefs = [
-        ['search', 'adminToolSearch'], ['readDocument', 'adminToolRead'],
-        ['listKnowledgeBases', 'adminToolList'], ['ask', 'adminToolAsk'],
-      ]
-      const toolChecks = toolDefs.map(([name, label]) => h('label', { className: 'dsh-weknora-admin-check', key: name },
-        h('input', {
-          type: 'checkbox', checked: form.tools[name] === true,
-          disabled: locked || (name === 'ask' && (managedCredential || form.auto?.enabled === true)),
-          onChange: (event) => updateTool(name, event?.target?.checked === true),
-        }),
-        h('span', null, t(label))))
-
       const scopeRows = [...visibleBases.map((base) => ({ ...base, unknown: false })),
         ...hiddenSelected.map((id) => ({ id, name: '', description: '', type: '', unknown: true }))]
       const kbList = scopeRows.length > 0
@@ -2030,11 +2032,83 @@ window.__ModuleLoader__.load({
         : h('p', { className: 'dsh-weknora-admin-note' }, t(authenticatedWorkspace ? 'adminKbNone' : 'adminKbLoading'))
       const kbCountText = t('adminKbCount').replace('{selected}', String(form.knowledgeBaseIds.length)).replace('{visible}', String(visibleBases.length))
 
-      const autoFields = form.auto.enabled
-        ? h('div', { className: 'dsh-weknora-admin-grid' },
-            numericField('dsh-weknora-auto-max', 'adminAutoMax', form.auto.maxResults, (value) => updateNumber('auto', 'maxResults', value)),
-            numericField('dsh-weknora-auto-chunk', 'adminAutoChunk', form.auto.maxChunkChars, (value) => updateNumber('auto', 'maxChunkChars', value)))
-        : null
+      function bindingEditor(kind) {
+        const projects = kind === 'projects'
+        const entries = form.scope?.[kind] || []
+        const heading = (index) => t(projects ? 'adminProjectItem' : 'adminSessionItem').replace('{n}', String(index + 1))
+        const cards = entries.map((entry, index) => {
+          const selected = entry.knowledgeBaseIds || []
+          const hidden = selected.filter((id) => !knownIds.has(id))
+          const rows = [...visibleBases, ...hidden.map((id) => ({ id, name: '', description: '', type: '', unknown: true }))]
+          const fieldKey = projects ? 'path' : 'sessionId'
+          const prefix = `dsh-weknora-binding-${kind}-${index}`
+          const bases = rows.length > 0
+            ? h('div', { className: 'dsh-weknora-kb-list', role: 'group', 'aria-label': t(projects ? 'adminProjectKb' : 'adminSessionKb') },
+                rows.map((base) => {
+                  const inputId = `${prefix}-${base.id.replace(/[^a-zA-Z0-9_-]/g, '_')}`
+                  return h('div', { className: 'dsh-weknora-kb-item', key: base.id },
+                    h('input', {
+                      id: inputId, type: 'checkbox', checked: selected.includes(base.id), disabled: locked,
+                      onChange: (event) => toggleBindingBase(kind, index, base.id, event?.target?.checked === true),
+                    }),
+                    h('label', { className: 'dsh-weknora-kb-copy', htmlFor: inputId },
+                      h('span', { className: 'dsh-weknora-kb-name' }, base.unknown ? t('adminUnknownKb') : base.name || base.id),
+                      h('span', { className: 'dsh-weknora-kb-meta' }, base.unknown ? base.id : `${base.type || 'document'}${base.description ? ` · ${base.description}` : ''}`)))
+                }))
+            : h('p', { className: 'dsh-weknora-admin-note' }, t('adminKbNone'))
+          return h('div', { className: 'dsh-weknora-binding', key: `${kind}-${index}` },
+            h('div', { className: 'dsh-weknora-binding-head' },
+              h('strong', { className: 'dsh-weknora-binding-title' }, heading(index)),
+              h('button', {
+                type: 'button', className: 'dsh-weknora-config-save is-secondary is-small', disabled: locked,
+                onClick: () => removeBinding(kind, index),
+              }, t(projects ? 'adminProjectRemove' : 'adminSessionRemove'))),
+            h('div', { className: 'dsh-weknora-admin-grid' },
+              h('div', { className: 'dsh-weknora-config-field' },
+                h('label', { className: 'dsh-weknora-config-label', htmlFor: `${prefix}-${fieldKey}` },
+                  t(projects ? 'adminProjectPath' : 'adminSessionId')),
+                h('input', {
+                  id: `${prefix}-${fieldKey}`, type: 'text', className: 'dsh-weknora-config-input',
+                  value: entry[fieldKey], disabled: locked, autoComplete: 'off', spellCheck: false,
+                  placeholder: projects ? 'C:\\Users\\you\\Code\\my-project' : 'session-id',
+                  onChange: (event) => updateBinding(kind, index, { [fieldKey]: event?.target?.value ?? '' }),
+                })),
+              h('div', { className: 'dsh-weknora-config-field' },
+                h('label', { className: 'dsh-weknora-config-label', htmlFor: `${prefix}-label` }, t('adminProjectLabel')),
+                h('input', {
+                  id: `${prefix}-label`, type: 'text', className: 'dsh-weknora-config-input',
+                  value: entry.label, disabled: locked, autoComplete: 'off', spellCheck: false, maxLength: 80,
+                  onChange: (event) => updateBinding(kind, index, { label: event?.target?.value ?? '' }),
+                }))),
+            h('fieldset', { className: 'dsh-weknora-admin-fieldset' },
+              h('div', { className: 'dsh-weknora-binding-scope-head' },
+                h('legend', null, t(projects ? 'adminProjectKb' : 'adminSessionKb')),
+                selected.length > 0
+                  ? h('button', {
+                      type: 'button', className: 'dsh-weknora-config-link', disabled: locked,
+                      onClick: () => updateBinding(kind, index, { knowledgeBaseIds: [] }),
+                    }, t('adminBindingResetKb'))
+                  : null),
+              bases),
+            h('p', { className: 'dsh-weknora-admin-note' }, t(projects ? 'adminProjectHint' : 'adminSessionHint')))
+        })
+        return h('div', { className: 'dsh-weknora-bindings' },
+          h('h5', { className: 'dsh-weknora-binding-section-title' }, t(projects ? 'adminProjectTitle' : 'adminSessionTitle')),
+          cards.length > 0 ? cards : h('p', { className: 'dsh-weknora-admin-note' }, t(projects ? 'adminProjectEmpty' : 'adminSessionEmpty')),
+          h('div', { className: 'dsh-weknora-admin-actions' },
+            h('button', {
+              type: 'button', className: 'dsh-weknora-config-save is-secondary is-small',
+              disabled: locked || entries.length >= 100, onClick: () => addBinding(kind),
+            }, t(projects ? 'adminProjectAdd' : 'adminSessionAdd'))))
+      }
+
+      const knowledgeFields = h(React.Fragment, null,
+        h('div', { className: 'dsh-weknora-admin-divider' }),
+        h('h4', { className: 'dsh-weknora-admin-title' }, t('adminWikiTitle')),
+        h('p', { className: 'dsh-weknora-admin-desc' }, t('adminWikiDesc')),
+        h('div', { className: 'dsh-weknora-admin-stack' },
+          bindingEditor('projects'),
+          bindingEditor('sessions')))
 
       const advancedFields = h('details', {
         open: advancedOpen,
@@ -2051,18 +2125,11 @@ window.__ModuleLoader__.load({
             onChange: (event) => update({ baseUrl: event?.target?.value ?? '' }),
           }),
           h('p', { className: 'dsh-weknora-config-hint' }, t('adminBaseHint'))),
-        numericField('dsh-weknora-max-results', 'adminMaxResults', form.maxResults, (value) => updateNumber('', 'maxResults', value)),
-        numericField('dsh-weknora-max-chunk', 'adminMaxChunk', form.maxChunkChars, (value) => updateNumber('', 'maxChunkChars', value)),
-        numericField('dsh-weknora-req-timeout', 'adminReqTimeout', form.requestTimeoutMs, (value) => updateNumber('', 'requestTimeoutMs', value)),
-        numericField('dsh-weknora-chat-timeout', 'adminChatTimeout', form.chatTimeoutMs, (value) => updateNumber('', 'chatTimeoutMs', value), { disabled: managedCredential || form.tools.ask !== true }),
-        h('div', { className: 'dsh-weknora-config-field' },
-          h('label', { className: 'dsh-weknora-config-label', htmlFor: 'dsh-weknora-resource-urls' }, t('adminResourceUrls')),
-          h('select', {
-            id: 'dsh-weknora-resource-urls', className: 'dsh-weknora-config-input', value: form.resourceUrls, disabled: locked,
-            onChange: (event) => update({ resourceUrls: event?.target?.value === 'public' ? 'public' : 'handle' }),
-          }, h('option', { value: 'handle' }, 'handle'), h('option', { value: 'public' }, 'public'))),
+        numericField('dsh-weknora-max-results', 'adminMaxResults', form.maxResults, (value) => updateNumber('maxResults', value)),
+        numericField('dsh-weknora-max-chunk', 'adminMaxChunk', form.maxChunkChars, (value) => updateNumber('maxChunkChars', value)),
+        numericField('dsh-weknora-wiki-read', 'adminWikiMax', form.maxReadChars, (value) => updateNumber('maxReadChars', value)),
+        numericField('dsh-weknora-req-timeout', 'adminReqTimeout', form.requestTimeoutMs, (value) => updateNumber('requestTimeoutMs', value)),
         numericField('dsh-weknora-tool-prefix', 'adminPrefix', form.toolPrefix, (value) => update({ toolPrefix: value }), { inputMode: 'text' }),
-        numericField('dsh-weknora-agent-id', 'adminAgentId', form.agentId, (value) => update({ agentId: value })),
         numericField('dsh-weknora-tenant-id', 'adminTenantId', form.tenantId, (value) => update({ tenantId: value }))))
 
       const upstreamLocked = locked || managedCredential
@@ -2116,6 +2183,9 @@ window.__ModuleLoader__.load({
                 manualSection),
         ),
         h('section', { className: 'dsh-weknora-admin-card' },
+          h('h3', { className: 'dsh-weknora-admin-title' }, t('adminAgentTitle')),
+          h('p', { className: 'dsh-weknora-admin-desc' }, t('adminAgentDesc'))),
+        h('section', { className: 'dsh-weknora-admin-card' },
           h('h3', { className: 'dsh-weknora-admin-title' }, t('adminStatusTitle')),
           h('p', { className: 'dsh-weknora-admin-desc' }, t('adminStatusDesc')),
           h('div', { className: 'dsh-weknora-admin-stack' },
@@ -2129,19 +2199,9 @@ window.__ModuleLoader__.load({
             !settings.credentialSaved && !form.apiKey.trim()
               ? h('div', { className: 'dsh-weknora-config-msg is-warning', role: 'status' }, h('span', null, t('adminNoCredential')))
               : null,
-            h('fieldset', { className: 'dsh-weknora-admin-fieldset' },
-              h('legend', null, t('adminToolsLabel')),
-              h('div', { className: 'dsh-weknora-admin-check-grid' }, toolChecks),
-              managedCredential ? h('p', { className: 'dsh-weknora-admin-note' }, t('adminToolsManagedHint')) : null),
-            h('label', { className: 'dsh-weknora-admin-check' },
-              h('input', {
-                type: 'checkbox', checked: form.auto.enabled,
-                disabled: locked || form.tools.ask === true,
-                onChange: (event) => update({ auto: { ...form.auto, enabled: event?.target?.checked === true } }),
-              }),
-              h('span', null, t('adminAutoLabel'))),
+            h('p', { className: 'dsh-weknora-admin-note', style: { marginTop: '-6px' } }, t('adminToolsManagedHint')),
             h('p', { className: 'dsh-weknora-admin-note', style: { marginTop: '-6px' } }, t('adminAutoHint')),
-            autoFields,
+            knowledgeFields,
             h('fieldset', { className: 'dsh-weknora-admin-fieldset' },
               h('legend', null, t('adminKbLabel')),
               h('p', { className: 'dsh-weknora-admin-note', style: { marginTop: 0, marginBottom: 4 } }, t('adminKbHint')),
@@ -2209,15 +2269,6 @@ window.__ModuleLoader__.load({
           key: PANEL_ID,
         }, WeknoraPanel))
 
-        // A compact native composer control beside the other tool-row entries.
-        // It inserts a prompt into the current Session draft, leaving sending
-        // entirely under the user's control.
-        ctx.slots.inject('conversation.input.left', () => ctx.slots.register({
-          name: 'conversation.input.left',
-          id: 'weknora-ask',
-          order: 20,
-        }, WeKnoraAskButton))
-
         // Inline settings on this bundle's plugin-manager detail page, next to
         // the enable switch and README rather than in a separate row drawer.
         ctx.slots.inject('plugins.bundle.config', () => ctx.slots.register({
@@ -2230,7 +2281,7 @@ window.__ModuleLoader__.load({
     // Keep the browser entry free of test-only properties in production.
     if (window.__DSH_WEKNORA_TEST__ === true) {
       api.__test = {
-        buildProxyUrl, normalizeRetrievalSnapshot, retrievalMeta, insertKnowledgePrompt, shouldShowAskButton,
+        buildProxyUrl, normalizeRetrievalSnapshot, retrievalMeta,
         validateFrontendAddress, CONFIG_SAVE_ERROR_KEYS, ZH, EN,
         normalizeAdminSnapshot, adminFormFromSettings, validateAdminForm, buildAdminRequestPayload, adminErrorKey,
       }

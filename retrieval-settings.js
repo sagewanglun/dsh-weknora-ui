@@ -1,14 +1,30 @@
 /**
- * Pure validation for the retrieval section saved through the DSH settings UI.
- * Secrets are accepted as input but are never returned by the view function.
+ * Settings for the on-demand WeKnora knowledge connector.
+ *
+ * WeKnora owns shared enterprise knowledge (documents and compiled Wiki).
+ * Project/session bindings in this file only narrow which knowledge bases a
+ * tool call may use; they are not project-experience memory and never cause
+ * prompt injection. The model-facing tools are always the same three read-only
+ * operations, so the old per-tool switches and automatic-retrieval settings
+ * are deliberately not part of the persisted schema anymore.
  */
+import path from 'node:path'
+
 const LIMITS = Object.freeze({
-  maxResults: [1, 50],
+  maxResults: [1, 20],
   maxChunkChars: [100, 8000],
+  maxReadChars: [500, 30000],
   requestTimeoutMs: [100, 120000],
-  chatTimeoutMs: [100, 600000],
 })
 const TOOL_PREFIX = /^[a-z][a-z0-9_]{0,31}$/
+
+/** Internal projection passed to the official client factory. */
+export const UNIFIED_TOOLS = Object.freeze({
+  listKnowledgeBases: true,
+  search: true,
+  readDocument: true,
+  ask: false,
+})
 
 export class SettingsError extends Error {
   constructor(code) { super(code); this.name = 'SettingsError'; this.code = code }
@@ -28,13 +44,9 @@ function optional(value, max, code) {
   if (!trimmed || trimmed.length > max || /[\u0000-\u001F\u007F]/.test(trimmed)) fail(code)
   return trimmed
 }
-function bool(value, fallback, code) {
-  if (value === undefined) return fallback
-  if (typeof value !== 'boolean') fail(code)
-  return value
-}
 
 function validatedBase(value) {
+  if (value === undefined || value === null || value === '') return undefined
   if (typeof value !== 'string' || !value.trim()) return undefined
   let url
   try { url = new URL(value.trim()) } catch { fail('invalid_base_url') }
@@ -53,6 +65,75 @@ function validatedKey(value) {
   return key
 }
 
+function knowledgeIds(value, code) {
+  if (!Array.isArray(value) || value.length > 500) fail(code)
+  const ids = []
+  for (const entry of value) {
+    if (typeof entry !== 'string') fail(code)
+    const id = entry.trim()
+    if (!id || id.length > 128 || /[\u0000-\u001F\u007F]/.test(id)) fail(code)
+    if (!ids.includes(id)) ids.push(id)
+  }
+  return ids
+}
+
+function normalizedProjects(value) {
+  if (value === undefined) return []
+  if (!Array.isArray(value) || value.length > 100) fail('invalid_context_projects')
+  const seen = new Set()
+  return value.map((entry) => {
+    if (!record(entry) || typeof entry.path !== 'string') fail('invalid_context_projects')
+    const rawPath = entry.path.trim()
+    if (!rawPath || rawPath.length > 1000 || /[\u0000-\u001F\u007F]/.test(rawPath) || !path.isAbsolute(rawPath)) {
+      fail('invalid_context_projects')
+    }
+    const resolvedPath = path.normalize(rawPath).replace(/[\\/]+$/, '') || path.parse(rawPath).root
+    const key = process.platform === 'win32' ? resolvedPath.toLowerCase() : resolvedPath
+    if (seen.has(key)) fail('invalid_context_projects')
+    seen.add(key)
+    const label = optional(entry.label, 80, 'invalid_context_projects')
+    const knowledgeBaseIds = knowledgeIds(entry.knowledgeBaseIds ?? [], 'invalid_context_projects')
+    return { ...(label ? { label } : {}), path: resolvedPath, knowledgeBaseIds }
+  })
+}
+
+function normalizedSessions(value) {
+  if (value === undefined) return []
+  if (!Array.isArray(value) || value.length > 100) fail('invalid_context_sessions')
+  const seen = new Set()
+  return value.map((entry) => {
+    if (!record(entry)) fail('invalid_context_sessions')
+    const sessionId = optional(entry.sessionId, 256, 'invalid_context_sessions')
+    if (!sessionId || seen.has(sessionId)) fail('invalid_context_sessions')
+    seen.add(sessionId)
+    const label = optional(entry.label, 80, 'invalid_context_sessions')
+    const knowledgeBaseIds = knowledgeIds(entry.knowledgeBaseIds ?? [], 'invalid_context_sessions')
+    return { ...(label ? { label } : {}), sessionId, knowledgeBaseIds }
+  })
+}
+
+function normalizedScope(value) {
+  if (value === undefined) value = {}
+  if (!record(value)) fail('invalid_scope_bindings')
+  return { projects: normalizedProjects(value.projects), sessions: normalizedSessions(value.sessions) }
+}
+
+/**
+ * Read the scope used by tools and the settings view. `context` and `wiki` are
+ * accepted only as migration inputs from 0.3.x; new saves write `scope` and
+ * `maxReadChars` and no longer persist automatic-injection options.
+ */
+export function resolveKnowledgeOptions(raw) {
+  if (!record(raw)) raw = {}
+  const legacyContext = record(raw.context) ? raw.context : undefined
+  const scopeSource = raw.scope !== undefined ? raw.scope : legacyContext
+  const legacyWiki = record(raw.wiki) ? raw.wiki : undefined
+  return {
+    scope: normalizedScope(scopeSource),
+    maxReadChars: oneOf(raw.maxReadChars ?? legacyWiki?.maxReadChars, 12000, [500, 30000], 'invalid_max_read_chars'),
+  }
+}
+
 /**
  * Merge a settings draft with existing profile values. Omitted/blank apiKey
  * keeps the saved key; clearCredential only clears a manual credential. A
@@ -62,7 +143,8 @@ function validatedKey(value) {
 export function normalizeRetrievalSettings(input, existing = {}) {
   if (!record(input)) fail('invalid_settings')
   if (!record(existing)) existing = {}
-  const enabled = bool(input.enabled, false, 'invalid_enabled')
+  const enabled = input.enabled === undefined ? existing.enabled === true : input.enabled
+  if (typeof enabled !== 'boolean') fail('invalid_enabled')
   if (input.clearCredential !== undefined && typeof input.clearCredential !== 'boolean') fail('invalid_settings')
   const hadManaged = record(existing.managed) && typeof existing.managed.keyId === 'string'
   let apiKey = typeof existing.apiKey === 'string' && existing.apiKey ? existing.apiKey : undefined
@@ -77,66 +159,51 @@ export function normalizeRetrievalSettings(input, existing = {}) {
     apiKey = undefined
     managed = undefined
   }
-  const baseUrl = validatedBase(input.baseUrl)
+  const baseInput = input.baseUrl === undefined ? existing.baseUrl : input.baseUrl
+  const baseUrl = validatedBase(baseInput)
 
-  if (!record(input.tools)) fail('invalid_tools')
-  for (const name of ['listKnowledgeBases', 'search', 'readDocument', 'ask']) {
-    if (typeof input.tools[name] !== 'boolean') fail('invalid_tools')
-  }
-  const tools = {
-    listKnowledgeBases: input.tools.listKnowledgeBases,
-    search: input.tools.search,
-    readDocument: input.tools.readDocument,
-    ask: input.tools.ask,
-  }
-  if (!Object.values(tools).some(Boolean)) fail('no_tools')
-  if (managed && tools.ask) fail('managed_readonly_tools')
+  const idsInput = input.knowledgeBaseIds === undefined ? existing.knowledgeBaseIds ?? [] : input.knowledgeBaseIds
+  const knowledgeBaseIds = knowledgeIds(idsInput, 'invalid_scope')
+  const maxResults = oneOf(input.maxResults ?? existing.maxResults, 8, LIMITS.maxResults, 'invalid_max_results')
+  const maxChunkChars = oneOf(input.maxChunkChars ?? existing.maxChunkChars, 1200, LIMITS.maxChunkChars, 'invalid_max_chunk_chars')
+  const requestTimeoutMs = oneOf(input.requestTimeoutMs ?? existing.requestTimeoutMs, 30000, LIMITS.requestTimeoutMs, 'invalid_timeout')
+  const toolPrefix = input.toolPrefix ?? existing.toolPrefix ?? 'weknora'
+  if (typeof toolPrefix !== 'string' || !TOOL_PREFIX.test(toolPrefix)) fail('invalid_tool_prefix')
+  const agentId = typeof existing.agentId === 'string' && existing.agentId ? existing.agentId.slice(0, 128) : undefined
+  const tenantInput = input.tenantId === undefined ? existing.tenantId : input.tenantId
+  const tenantId = optional(tenantInput, 128, 'invalid_tenant_id')
 
-  if (!Array.isArray(input.knowledgeBaseIds)) fail('invalid_scope')
-  const knowledgeBaseIds = []
-  for (const entry of input.knowledgeBaseIds) {
-    if (typeof entry !== 'string') fail('invalid_scope')
-    const id = entry.trim()
-    if (!id || id.length > 128 || /[\u0000-\u001F\u007F]/.test(id)) fail('invalid_scope')
-    if (!knowledgeBaseIds.includes(id)) knowledgeBaseIds.push(id)
-  }
-  if (knowledgeBaseIds.length > 500) fail('invalid_scope')
+  // Retained as fixed transport values for the official client. They are not
+  // user-facing: this connector never registers ask/chat or resources.
+  const resourceUrls = existing.resourceUrls === 'public' ? 'public' : 'handle'
+  const chatTimeoutMs = oneOf(existing.chatTimeoutMs, 300000, [100, 600000], 'invalid_timeout')
 
-  const maxResults = oneOf(input.maxResults, 8, LIMITS.maxResults, 'invalid_max_results')
-  const maxChunkChars = oneOf(input.maxChunkChars, 1200, LIMITS.maxChunkChars, 'invalid_max_chunk_chars')
-  const requestTimeoutMs = oneOf(input.requestTimeoutMs, 30000, LIMITS.requestTimeoutMs, 'invalid_timeout')
-  const chatTimeoutMs = oneOf(input.chatTimeoutMs, 300000, LIMITS.chatTimeoutMs, 'invalid_timeout')
-  if (input.resourceUrls !== 'handle' && input.resourceUrls !== 'public') fail('invalid_resource_urls')
-  if (typeof input.toolPrefix !== 'string' || !TOOL_PREFIX.test(input.toolPrefix)) fail('invalid_tool_prefix')
-  const agentId = optional(input.agentId, 128, 'invalid_agent_id')
-  const tenantId = optional(input.tenantId, 128, 'invalid_tenant_id')
-
-  const autoInput = input.auto
-  if (!record(autoInput) || typeof autoInput.enabled !== 'boolean') fail('invalid_auto')
-  const auto = autoInput.enabled ? {
-    enabled: true,
-    maxResults: oneOf(autoInput.maxResults, Math.min(4, maxResults), [1, maxResults], 'invalid_auto'),
-    maxChunkChars: oneOf(autoInput.maxChunkChars, Math.min(1200, maxChunkChars), [100, maxChunkChars], 'invalid_auto'),
-    timeoutMs: oneOf(autoInput.timeoutMs, Math.min(8000, requestTimeoutMs), [50, requestTimeoutMs], 'invalid_auto'),
-    minQueryChars: oneOf(autoInput.minQueryChars, 4, [1, 100], 'invalid_auto'),
-  } : { enabled: false }
+  const scopeInput = input.scope !== undefined ? input.scope
+    : existing.scope !== undefined ? existing.scope
+      : input.context !== undefined ? input.context : existing.context
+  const options = resolveKnowledgeOptions({
+    scope: scopeInput,
+    maxReadChars: input.maxReadChars ?? existing.maxReadChars,
+    wiki: input.wiki !== undefined ? input.wiki : existing.wiki,
+  })
 
   return {
     enabled,
     ...(apiKey ? { apiKey } : {}),
     ...(managed ? { managed } : {}),
     ...(baseUrl ? { baseUrl } : {}),
-    tools,
+    tools: { ...UNIFIED_TOOLS },
     knowledgeBaseIds,
     maxResults,
     maxChunkChars,
+    maxReadChars: options.maxReadChars,
     requestTimeoutMs,
     chatTimeoutMs,
-    resourceUrls: input.resourceUrls,
-    toolPrefix: input.toolPrefix,
+    resourceUrls,
+    toolPrefix,
     ...(agentId ? { agentId } : {}),
     ...(tenantId ? { tenantId } : {}),
-    auto,
+    scope: options.scope,
   }
 }
 
@@ -145,13 +212,16 @@ export function retrievalSettingsView(raw, runtime, gatewayOrigin) {
   const source = record(raw) ? raw : {}
   const cfg = runtime?.config
   const fallbackBaseUrl = `${String(gatewayOrigin || '').replace(/\/$/, '')}/api/v1`
-  const auto = runtime?.auto?.enabled ? runtime.auto : { enabled: false }
-  const rawAuto = record(source.auto) ? source.auto : {}
+  const sourceScope = record(source.scope) ? source.scope : record(source.context) ? source.context : {}
+  const sourceWiki = record(source.wiki) ? source.wiki : {}
   const bounded = (value, fallback, [min, max]) => Number.isInteger(value) && value >= min && value <= max ? value : fallback
   const maxResults = cfg?.maxResults ?? bounded(source.maxResults, 8, LIMITS.maxResults)
   const maxChunkChars = cfg?.maxChunkChars ?? bounded(source.maxChunkChars, 1200, LIMITS.maxChunkChars)
+  const maxReadChars = runtime?.maxReadChars ?? bounded(source.maxReadChars ?? sourceWiki.maxReadChars, 12000, LIMITS.maxReadChars)
   const requestTimeoutMs = cfg?.requestTimeoutMs ?? bounded(source.requestTimeoutMs, 30000, LIMITS.requestTimeoutMs)
   const managed = record(source.managed) && typeof source.managed.keyId === 'string'
+  const projectRows = Array.isArray(runtime?.scope?.projects) ? runtime.scope.projects : Array.isArray(sourceScope.projects) ? sourceScope.projects : []
+  const sessionRows = Array.isArray(runtime?.scope?.sessions) ? runtime.scope.sessions : Array.isArray(sourceScope.sessions) ? sourceScope.sessions : []
   return {
     enabled: source.enabled === true,
     baseUrl: typeof source.baseUrl === 'string' ? source.baseUrl : '',
@@ -162,40 +232,29 @@ export function retrievalSettingsView(raw, runtime, gatewayOrigin) {
       workspaceName: typeof source.managed.workspaceName === 'string' ? source.managed.workspaceName.slice(0, 100) : '',
       createdAt: typeof source.managed.createdAt === 'string' ? source.managed.createdAt.slice(0, 40) : '',
     } : null,
-    tools: {
-      listKnowledgeBases: cfg?.tools.listKnowledgeBases ?? (source.tools?.listKnowledgeBases !== false),
-      search: cfg?.tools.search ?? (source.tools?.search !== false),
-      readDocument: cfg?.tools.readDocument ?? (source.tools?.readDocument !== false),
-      ask: cfg?.tools.ask ?? (source.tools?.ask === true),
-    },
     knowledgeBaseIds: Array.isArray(cfg?.knowledgeBaseIds) ? [...cfg.knowledgeBaseIds]
       : Array.isArray(source.knowledgeBaseIds) ? source.knowledgeBaseIds.filter((x) => typeof x === 'string') : [],
     maxResults,
     maxChunkChars,
+    maxReadChars,
     requestTimeoutMs,
-    chatTimeoutMs: cfg?.chatTimeoutMs ?? bounded(source.chatTimeoutMs, 300000, LIMITS.chatTimeoutMs),
-    resourceUrls: cfg?.resourceUrls ?? (source.resourceUrls === 'public' ? 'public' : 'handle'),
     toolPrefix: cfg?.toolPrefix ?? 'weknora',
-    agentId: cfg?.agentId ?? (typeof source.agentId === 'string' ? source.agentId : ''),
     tenantId: cfg?.tenantId ?? (typeof source.tenantId === 'string' ? source.tenantId : ''),
-    auto: auto.enabled ? {
-      enabled: true, maxResults: auto.maxResults, maxChunkChars: auto.maxChunkChars,
-      timeoutMs: auto.timeoutMs, minQueryChars: auto.minQueryChars,
-    } : {
-      enabled: false,
-      maxResults: typeof rawAuto.maxResults === 'number' ? rawAuto.maxResults : Math.min(4, maxResults),
-      maxChunkChars: typeof rawAuto.maxChunkChars === 'number' ? rawAuto.maxChunkChars : Math.min(1200, maxChunkChars),
-      timeoutMs: typeof rawAuto.timeoutMs === 'number' ? rawAuto.timeoutMs : Math.min(8000, requestTimeoutMs),
-      minQueryChars: typeof rawAuto.minQueryChars === 'number' ? rawAuto.minQueryChars : 4,
+    scope: {
+      projects: projectRows.filter((p) => record(p) && typeof p.path === 'string').map((p) => ({
+        ...(typeof p.label === 'string' && p.label ? { label: p.label } : {}), path: p.path,
+        knowledgeBaseIds: Array.isArray(p.knowledgeBaseIds) ? p.knowledgeBaseIds.filter((id) => typeof id === 'string') : [],
+      })),
+      sessions: sessionRows.filter((s) => record(s) && typeof s.sessionId === 'string').map((s) => ({
+        ...(typeof s.label === 'string' && s.label ? { label: s.label } : {}), sessionId: s.sessionId,
+        knowledgeBaseIds: Array.isArray(s.knowledgeBaseIds) ? s.knowledgeBaseIds.filter((id) => typeof id === 'string') : [],
+      })),
     },
-    // A configured runtime without an explicit baseUrl uses the default
-    // WeKnora endpoint derived from the local gateway, not the gateway as API.
     effectiveBaseUrl: cfg?.baseUrl || (typeof source.baseUrl === 'string' && source.baseUrl) || fallbackBaseUrl,
   }
 }
 
 /** Persistable raw after provisioning. Keeps user choices and never drops unrelated keys. */
 export function withManagedCredential(settings, managed, secret) {
-  const next = { ...settings, apiKey: secret, managed }
-  return next
+  return { ...settings, apiKey: secret, managed }
 }

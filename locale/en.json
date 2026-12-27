@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "WeKnora Knowledge",
-    "description": "Embed the WeKnora workspace in DeepSeek Harness and configure its URL, retrieval scope, read-only tools, and automatic knowledge excerpts from plugin settings. Optionally provision a retrieve-only API key after workspace-owner confirmation, or configure one manually. The gateway inside the DSH Host serves WeKnora's frontend; queries and conversation context go to your configured WeKnora service and retrieval models."
+    "description": "On-demand enterprise knowledge for DSH coding and research agents: one search covers WeKnora documents (RAG) and built-in Wiki pages, followed by a typed read of the original passage or page. Read-only citations retain source, version, status, update time, and freshness hints. Workspace or session bindings narrow which knowledge bases tools may query, but nothing searches automatically or injects directories, excerpts, or briefs into each turn; project-experience memory stays in DSH. Includes the embedded workspace and settings for endpoints, credentials, scope, and bindings. Provision a retrieve-only API key after owner confirmation; tool queries are sent to your configured service."
   }
 }

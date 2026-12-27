@@ -74,7 +74,7 @@ test('formats IPv6 literals and rejects unusable ports', () => {
   }
 })
 
-test('registers the WeKnora panel and a native composer tool-row control', () => {
+test('registers the panel and its settings without a composer prompt shortcut', () => {
   const { module } = loadClient()
   const injected = []
   const registrations = []
@@ -101,13 +101,11 @@ test('registers the WeKnora panel and a native composer tool-row control', () =>
   assert.equal(module.inject.includes('locale'), true)
   assert.equal(injected.includes('sidebar.panellist'), true)
   assert.equal(injected.includes('main'), true)
-  assert.equal(injected.includes('conversation.input.left'), true)
   assert.equal(injected.includes('plugins.bundle.config'), true)
-  const ask = registrations.find((entry) => entry.options.name === 'conversation.input.left')
-  assert.ok(ask, 'the insertion button should be registered in the composer tool row')
-  assert.equal(ask.options.id, 'weknora-ask')
-  assert.equal(typeof ask.options.order, 'number')
-  assert.equal(typeof ask.component, 'function')
+  // A prompt-template button looked like a retrieval action but never ran a
+  // query. Keep the composer untouched; tools are invoked by the agent.
+  assert.deepEqual(injected, ['sidebar.panellist', 'main', 'plugins.bundle.config'])
+  assert.deepEqual(registrations.map((entry) => entry.options.name), ['sidebar.panellist', 'main', 'plugins.bundle.config'])
   const settings = registrations.find((entry) => entry.options.name === 'plugins.bundle.config')
   assert.ok(settings, 'the WeKnora bundle should contribute inline settings to its plugin-manager page')
     assert.equal(settings.options.key, 'dsh-weknora-ui')
@@ -159,37 +157,24 @@ test('does not claim retrieval is ready when the endpoint or upstream is unavail
   assert.equal(module.__test.retrievalMeta('unexpected').label, 'retrievalUnknown')
 })
 
-test('hides the composer control only when chat retrieval is off or unconfigured', () => {
+test('does not ship the retired prompt-insertion helper or its translations', () => {
   const { module } = loadClient()
-  const shouldShow = module.__test.shouldShowAskButton
-  assert.equal(shouldShow('ready'), true)
-  for (const status of ['loading', 'misconfigured', 'unauthorized', 'unreachable', 'error', 'unknown']) {
-    assert.equal(shouldShow(status), true, `${status} should remain discoverable`)
+  assert.equal(Object.hasOwn(module.__test, 'insertKnowledgePrompt'), false)
+  assert.equal(Object.hasOwn(module.__test, 'shouldShowAskButton'), false)
+  for (const dictionary of [module.__test.ZH, module.__test.EN]) {
+    for (const key of ['askKnowledge', 'askPrompt', 'askTitleReady']) {
+      assert.equal(Object.hasOwn(dictionary, key), false)
+    }
+    assert.equal(typeof dictionary.adminAgentTitle, 'string')
+    assert.equal(typeof dictionary.adminAgentDesc, 'string')
+    assert.equal(typeof dictionary.adminAutoLabel, 'string')
+    assert.match(dictionary.adminAutoLabel, /按需检索|On demand|On-demand/)
+    assert.match(dictionary.adminContextHint, /不会自动发起检索|Nothing searches automatically/)
   }
-  assert.equal(shouldShow('disabled'), false)
-  assert.equal(shouldShow('not_configured'), false)
-})
-
-test('the composer control inserts editable text through InputActions without sending', () => {
-  const { module } = loadClient()
-  const insert = module.__test.insertKnowledgePrompt
-  const span = Object.freeze({ revision: 7, start: 2, end: 2 })
-  const calls = []
-  let submitted = 0
-  const actions = {
-    captureInsertion() { calls.push('capture'); return span },
-    insertText(text, at) { calls.push(['insert', text, at]); return true },
-    submit() { submitted += 1 },
-  }
-  const prompt = '请先检索 WeKnora 知识库，再回答：\n'
-  assert.equal(insert(actions, prompt), true)
-  assert.deepEqual(calls, ['capture', ['insert', prompt, span]])
-  assert.equal(submitted, 0)
-
-  assert.equal(insert({ ...actions, insertText: () => false }, prompt), false)
-  assert.equal(insert({ ...actions, captureInsertion: () => { throw new Error('stale') } }, prompt), false)
-  assert.equal(insert({ insertText: () => true }, prompt), false)
-  assert.equal(insert(null, prompt), false)
+  assert.equal(source.includes('conversation.input.left'), false)
+  assert.equal(source.includes('captureInsertion'), false)
+  assert.equal(source.includes('insertText'), false)
+  assert.equal(source.includes('问知识库'), false)
 })
 
 test('the inline settings form validates frontend addresses before sending them', () => {

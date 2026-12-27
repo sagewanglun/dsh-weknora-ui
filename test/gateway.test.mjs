@@ -325,20 +325,23 @@ test('retrieval is opt-in, read-only by default and validates without exposing c
   }, gateway)
   assert.equal(runtime.configured, true)
   assert.deepEqual(runtime.tools, [
-    'weknora_list_knowledge_bases',
     'weknora_search',
     'weknora_read_document',
+    'weknora_list_knowledge_bases',
   ])
   assert.equal(runtime.config.tools.ask, false)
   assert.equal(runtime.config.apiKey, secret)
   assert.equal(runtime.config.baseUrl, 'http://127.0.0.1/api/v1')
   assert.deepEqual(runtime.config.knowledgeBaseIds, ['kb-test-1'])
-  assert.ok(createRetrievalRuntime({ apiKey: secret, tools: { ask: true } }, gateway).tools.includes('weknora_ask'))
+  const migrated = createRetrievalRuntime({ apiKey: secret, tools: { ask: true } }, gateway)
+  assert.deepEqual(migrated.tools, ['weknora_search', 'weknora_read_document', 'weknora_list_knowledge_bases'])
+  assert.equal(migrated.config.tools.ask, false)
+  assert.equal(migrated.config.tools.search, true)
+  assert.equal('auto' in migrated, false)
 
   for (const raw of [
     { apiKey: secret, maxResults: 0 },
     { apiKey: secret, baseUrl: 'ftp://invalid.example' },
-    { apiKey: secret, tools: { search: false, readDocument: false, listKnowledgeBases: false } },
     { apiKey: '   ' },
   ]) {
     const invalid = createRetrievalRuntime(raw, gateway)
@@ -377,7 +380,7 @@ test('the retrieval probe verifies the official X-API-Key credential and returns
     enabled: true,
     status: 'ready',
     reason: null,
-    tools: ['weknora_list_knowledge_bases', 'weknora_search', 'weknora_read_document'],
+    tools: ['weknora_search', 'weknora_read_document', 'weknora_list_knowledge_bases'],
   })
   assert.equal(seen[0].method, 'GET')
   assert.equal(seen[0].url, '/api/v1/knowledge-bases')
@@ -414,7 +417,7 @@ test('the retrieval probe verifies the official X-API-Key credential and returns
   assert.equal(seen.length, before + 1)
 })
 
-test('apply registers the official read-only tools and reports live readiness without the API key', async (t) => {
+test('apply registers only the three unified tools and reports live readiness without the API key', async (t) => {
   const secret = 'sk-test-not-a-real-credential'
   const seenKeys = []
   const upstream = http.createServer((req, res) => {
@@ -476,9 +479,9 @@ test('apply registers the official read-only tools and reports live readiness wi
   })
   try {
     assert.deepEqual(tools.map((definition) => definition.name), [
-      'weknora_list_knowledge_bases',
       'weknora_search',
       'weknora_read_document',
+      'weknora_list_knowledge_bases',
     ])
     let body = ''
     let status
@@ -494,13 +497,13 @@ test('apply registers the official read-only tools and reports live readiness wi
       enabled: true,
       status: 'ready',
       reason: null,
-      tools: ['weknora_list_knowledge_bases', 'weknora_search', 'weknora_read_document'],
+      tools: ['weknora_search', 'weknora_read_document', 'weknora_list_knowledge_bases'],
     })
     // One live probe and one sanitized scope listing for the settings form.
     assert.deepEqual(seenKeys, [secret, secret])
     assert.equal(body.includes(secret), false)
     assert.equal(body.includes('apiKey'), false)
-    assert.ok(logs.some((line) => line.includes('knowledge retrieval enabled')))
+    assert.ok(logs.some((line) => line.includes('unified on-demand knowledge enabled')))
     assert.equal(logs.some((line) => line.includes(secret)), false)
   } finally {
     for (const dispose of disposers) dispose()

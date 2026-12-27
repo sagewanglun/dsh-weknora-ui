@@ -15,17 +15,17 @@ import http from 'node:http'
 import https from 'node:https'
 import {
   WeknoraClient,
-  apply as applyWeknoraTools,
   resolveConfig as resolveWeknoraConfig,
 } from '@wxg-prc-cpg/dsh-weknora'
-import { registerAutomaticRetrieval, resolveAutoConfig } from './retrieval-context.js'
+import { applyUnifiedTools } from './unified-retrieval.js'
+import { registerResearchSkill, RESEARCH_SKILL_NAME } from './research-skill.js'
 import {
   createAuthSession,
   ensureManagedRetrievalKey,
   revokeManagedRetrievalKey,
   provisioningErrorCode,
 } from './provisioning.js'
-import { normalizeRetrievalSettings, retrievalSettingsView, SettingsError } from './retrieval-settings.js'
+import { normalizeRetrievalSettings, resolveKnowledgeOptions, retrievalSettingsView, SettingsError, UNIFIED_TOOLS } from './retrieval-settings.js'
 
 export const name = 'dsh-weknora-ui'
 export const inject = ['webServer', 'tools', 'configEditor']
@@ -102,20 +102,15 @@ async function readJsonBody(req, limit = CONFIG_BODY_LIMIT) {
 
 const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value)
 
-function retrievalToolNames(config) {
-  const names = []
-  const add = (enabled, suffix) => {
-    if (enabled) names.push(`${config.toolPrefix}_${suffix}`)
-  }
-  add(config.tools.listKnowledgeBases, 'list_knowledge_bases')
-  add(config.tools.search, 'search')
-  add(config.tools.readDocument, 'read_document')
-  add(config.tools.ask, 'ask')
-  return names
+function unifiedToolNames(config) {
+  return ['search', 'read_document', 'list_knowledge_bases'].map((suffix) => `${config.toolPrefix}_${suffix}`)
 }
 
 function unusableRetrieval(status, reason, enabled) {
-  return { enabled, configured: false, status, reason, tools: [], client: null, config: null, timeoutMs: 0, auto: { enabled: false } }
+  return {
+    enabled, configured: false, status, reason, tools: [], client: null, config: null, timeoutMs: 0,
+    maxReadChars: 12000, scope: { projects: [], sessions: [] },
+  }
 }
 
 /**
@@ -144,14 +139,10 @@ export function createRetrievalRuntime(raw, gateway) {
     return unusableRetrieval('misconfigured', 'invalid_credentials', true)
   }
   if (!apiKey) return unusableRetrieval('not_configured', 'missing_api_key', true)
-  if (raw.tools !== undefined && !isRecord(raw.tools)) {
-    return unusableRetrieval('misconfigured', 'invalid_tools', true)
-  }
-
-  // Read-only retrieval is the safe default. The official `ask` tool is opt-in
-  // because it additionally needs the `chat` capability on the API key.
-  const tools = { ...(raw.tools ?? {}) }
-  if (tools.ask === undefined) tools.ask = false
+  // The model-facing surface is fixed: three read-only operations behind one
+  // on-demand search facade. Older profile rows may still contain per-tool
+  // switches; they are ignored here and removed on the next settings save.
+  const tools = { ...UNIFIED_TOOLS }
   const officialInput = {
     baseUrl: baseUrl ?? gateway.upstream.origin,
     apiKey,
@@ -175,22 +166,25 @@ export function createRetrievalRuntime(raw, gateway) {
     // or return them here, since one of those values is an API credential.
     return unusableRetrieval('misconfigured', 'invalid_config', true)
   }
-  let auto
+  let knowledge
   try {
-    auto = resolveAutoConfig(raw.auto, config)
+    knowledge = resolveKnowledgeOptions(raw)
   } catch {
-    return unusableRetrieval('misconfigured', 'invalid_auto', true)
+    return unusableRetrieval('misconfigured', 'invalid_knowledge_options', true)
   }
   return {
     enabled: true,
     configured: true,
     status: 'pending',
     reason: undefined,
-    tools: retrievalToolNames(config),
+    tools: unifiedToolNames(config),
     client: new WeknoraClient(config),
     config,
     timeoutMs: Math.min(config.requestTimeoutMs, 4000),
-    auto,
+    // Only model-initiated tools read these. There is no pre-step hook, prompt
+    // injection or project-experience store in this connector.
+    maxReadChars: knowledge.maxReadChars,
+    scope: knowledge.scope,
   }
 }
 
@@ -498,12 +492,14 @@ export function apply(ctx, config) {
   const resolved = resolveConfig(config)
   const configEditor = ctx.configEditor ?? ctx.get?.('configEditor')
   const retrievalRuntime = createRetrievalRuntime(config?.retrieval, resolved)
+  retrievalRuntime.sessionLookup = typeof ctx.get === 'function'
+    ? (sessionId) => ctx.get('sessions')?.get?.(sessionId)
+    : undefined
   if (retrievalRuntime.configured) {
-    applyWeknoraTools(ctx, retrievalRuntime.config)
-    ctx.logger?.info?.(`dsh-weknora-ui: knowledge retrieval enabled (${retrievalRuntime.tools.join(', ')})`)
-    if (retrievalRuntime.auto.enabled) {
-      registerAutomaticRetrieval(ctx, retrievalRuntime)
-      ctx.logger?.info?.(`dsh-weknora-ui: automatic knowledge context enabled (${retrievalRuntime.auto.maxResults} excerpts, ${retrievalRuntime.auto.maxChunkChars} chars each)`)
+    retrievalRuntime.tools = applyUnifiedTools(ctx, retrievalRuntime)
+    ctx.logger?.info?.(`dsh-weknora-ui: unified on-demand knowledge enabled (${retrievalRuntime.tools.join(', ')})`)
+    if (registerResearchSkill(ctx, retrievalRuntime)) {
+      ctx.logger?.info?.(`dsh-weknora-ui: on-demand research guidance registered (${RESEARCH_SKILL_NAME})`)
     }
   } else if (retrievalRuntime.enabled) {
     ctx.logger?.warn?.(`dsh-weknora-ui: knowledge retrieval is enabled but unusable (${retrievalRuntime.reason}); no tools registered`)
@@ -622,10 +618,6 @@ export function apply(ctx, config) {
                 }
                 if (settings.baseUrl) {
                   sendJson(res, 409, { ok: false, error: 'managed_requires_default_endpoint' })
-                  return
-                }
-                if (settings.tools.ask) {
-                  sendJson(res, 400, { ok: false, error: 'managed_readonly_tools' })
                   return
                 }
                 let result

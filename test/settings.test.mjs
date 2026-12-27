@@ -2,48 +2,80 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   normalizeRetrievalSettings,
+  resolveKnowledgeOptions,
   retrievalSettingsView,
   withManagedCredential,
   SettingsError,
+  UNIFIED_TOOLS,
 } from '../retrieval-settings.js'
 
-const tools = Object.freeze({ listKnowledgeBases: true, search: true, readDocument: true, ask: false })
+const projectPath = process.platform === 'win32' ? 'C:\\work\\acme' : '/work/acme'
 const draft = (overrides = {}) => ({
   enabled: true,
   baseUrl: 'https://kb.example.test/root/',
-  tools: { ...tools },
   knowledgeBaseIds: [' kb-a ', 'kb-a', 'kb-b'],
   maxResults: 10,
   maxChunkChars: 2000,
+  maxReadChars: 16000,
   requestTimeoutMs: 15000,
-  chatTimeoutMs: 120000,
-  resourceUrls: 'handle',
   toolPrefix: 'weknora',
-  agentId: '',
   tenantId: ' tenant-1 ',
-  auto: { enabled: true, maxResults: 3, maxChunkChars: 800, timeoutMs: 4000, minQueryChars: 5 },
+  scope: {
+    projects: [{ label: 'Acme', path: projectPath, knowledgeBaseIds: ['kb-a'] }],
+    sessions: [{ sessionId: 'session-1', knowledgeBaseIds: ['kb-b'] }],
+  },
   ...overrides,
 })
 
-test('retrieval settings normalize the editable form, preserve a manual key and default auto budgets', () => {
+test('settings have one fixed read-only surface and preserve a manual key', () => {
   const normalized = normalizeRetrievalSettings(draft(), { apiKey: 'existing-secret', unrelated: true })
   assert.equal(normalized.enabled, true)
   assert.equal(normalized.apiKey, 'existing-secret')
   assert.equal('managed' in normalized, false)
   assert.equal(normalized.baseUrl, 'https://kb.example.test/root/api/v1')
   assert.deepEqual(normalized.knowledgeBaseIds, ['kb-a', 'kb-b'])
-  assert.deepEqual(normalized.tools, tools)
+  assert.deepEqual(normalized.tools, { listKnowledgeBases: true, search: true, readDocument: true, ask: false })
+  assert.deepEqual(normalized.tools, UNIFIED_TOOLS)
   assert.equal(normalized.maxResults, 10)
+  assert.equal(normalized.maxReadChars, 16000)
   assert.equal(normalized.tenantId, 'tenant-1')
-  assert.equal('agentId' in normalized, false)
-  assert.deepEqual(normalized.auto, { enabled: true, maxResults: 3, maxChunkChars: 800, timeoutMs: 4000, minQueryChars: 5 })
+  assert.equal('auto' in normalized, false)
+  assert.equal('wiki' in normalized, false)
+  assert.equal('context' in normalized, false)
+  assert.equal('chatTimeoutMs' in normalized, true, 'transport-only values are retained for the official client')
+  assert.equal('resourceUrls' in normalized, true)
+  assert.equal(normalized.scope.projects[0].label, 'Acme')
+  assert.deepEqual(normalized.scope.projects[0].knowledgeBaseIds, ['kb-a'])
+  assert.equal(normalized.scope.sessions[0].sessionId, 'session-1')
 
-  const blank = normalizeRetrievalSettings({ ...draft(), apiKey: '', auto: { enabled: false } }, { apiKey: 'existing-secret' })
+  const blank = normalizeRetrievalSettings({ ...draft(), apiKey: '' }, { apiKey: 'existing-secret' })
   assert.equal(blank.apiKey, 'existing-secret', 'a blank password field keeps the stored key')
-  assert.deepEqual(blank.auto, { enabled: false })
   const replacement = normalizeRetrievalSettings({ ...draft(), apiKey: '  replacement-secret  ' }, { apiKey: 'existing-secret' })
   assert.equal(replacement.apiKey, 'replacement-secret')
   assert.equal(JSON.stringify(retrievalSettingsView(replacement)).includes('replacement-secret'), false)
+})
+
+test('old per-tool switches and automation fields are ignored and migrated, never exposed', () => {
+  const old = normalizeRetrievalSettings({
+    enabled: true,
+    maxReadChars: undefined,
+    tools: { listKnowledgeBases: false, search: false, readDocument: false, ask: true },
+    auto: { enabled: true, maxResults: 9 },
+    wiki: { enabled: false, maxReadChars: 9000 },
+    context: { enabled: true, injectBrief: true, projects: [{ path: projectPath, knowledgeBaseIds: ['kb-a'] }] },
+  }, { apiKey: 'old-secret' })
+  assert.deepEqual(old.tools, { listKnowledgeBases: true, search: true, readDocument: true, ask: false })
+  assert.equal(old.maxReadChars, 9000, 'legacy maxReadChars is migrated')
+  assert.deepEqual(old.scope.projects[0].knowledgeBaseIds, ['kb-a'], 'legacy scope is migrated')
+  assert.equal(old.scope.projects[0].path, projectPath)
+  assert.equal('auto' in old, false)
+  assert.equal('wiki' in old, false)
+  assert.equal('context' in old, false)
+  // Undefined fields inherit from existing settings.
+  const inherited = normalizeRetrievalSettings({ enabled: true }, old)
+  assert.equal(inherited.maxReadChars, 9000)
+  assert.deepEqual(inherited.scope, old.scope)
+  assert.deepEqual(inherited.tools, UNIFIED_TOOLS)
 })
 
 test('manual credentials can be cleared, while managed credentials require revocation', () => {
@@ -56,13 +88,14 @@ test('manual credentials can be cleared, while managed credentials require revoc
   for (const [input, code] of [
     [{ ...draft(), clearCredential: true }, 'managed_revoke_required'],
     [{ ...draft(), apiKey: 'new-manual-secret' }, 'managed_credential_locked'],
-    [{ ...draft(), tools: { ...tools, ask: true } }, 'managed_readonly_tools'],
   ]) {
     assert.throws(() => normalizeRetrievalSettings(input, { apiKey: 'managed-secret', managed }), { name: 'SettingsError', code })
   }
+  assert.equal(UNIFIED_TOOLS.ask, false)
+  assert.equal(UNIFIED_TOOLS.search && UNIFIED_TOOLS.readDocument && UNIFIED_TOOLS.listKnowledgeBases, true)
 })
 
-test('retrieval settings reject invalid values with stable codes and never echo a secret', () => {
+test('invalid values fail with stable codes and never echo a secret', () => {
   const secret = 'do-not-reflect-this-secret'
   const invalid = [
     [{ enabled: 'yes' }, 'invalid_enabled'],
@@ -70,31 +103,25 @@ test('retrieval settings reject invalid values with stable codes and never echo 
     [{ baseUrl: 'ftp://kb.example.test' }, 'invalid_base_url'],
     [{ baseUrl: 'https://user:password@kb.example.test' }, 'base_url_credentials_forbidden'],
     [{ baseUrl: 'https://kb.example.test/?q=1' }, 'invalid_base_url'],
-    [{ tools: undefined }, 'invalid_tools'],
-    [{ tools: { ...tools, search: 'yes' } }, 'invalid_tools'],
-    [{ tools: { listKnowledgeBases: false, search: false, readDocument: false, ask: false } }, 'no_tools'],
     [{ apiKey: ' short ' }, 'invalid_api_key'],
     [{ apiKey: `${secret}\nnext` }, 'invalid_api_key'],
     [{ knowledgeBaseIds: 'kb-a' }, 'invalid_scope'],
     [{ knowledgeBaseIds: ['   '] }, 'invalid_scope'],
     [{ knowledgeBaseIds: ['kb\u0000a'] }, 'invalid_scope'],
     [{ maxResults: 0 }, 'invalid_max_results'],
-    [{ maxResults: 51 }, 'invalid_max_results'],
+    [{ maxResults: 21 }, 'invalid_max_results'],
     [{ maxResults: 1.5 }, 'invalid_max_results'],
     [{ maxChunkChars: 99 }, 'invalid_max_chunk_chars'],
     [{ maxChunkChars: 8001 }, 'invalid_max_chunk_chars'],
+    [{ maxReadChars: 499 }, 'invalid_max_read_chars'],
+    [{ maxReadChars: 30001 }, 'invalid_max_read_chars'],
     [{ requestTimeoutMs: 99 }, 'invalid_timeout'],
-    [{ chatTimeoutMs: 600001 }, 'invalid_timeout'],
-    [{ resourceUrls: 'none' }, 'invalid_resource_urls'],
+    [{ requestTimeoutMs: 120001 }, 'invalid_timeout'],
     [{ toolPrefix: 'WeKnora' }, 'invalid_tool_prefix'],
     [{ tenantId: 'bad\nid' }, 'invalid_tenant_id'],
-    [{ agentId: 42 }, 'invalid_agent_id'],
-    [{ auto: undefined }, 'invalid_auto'],
-    [{ auto: { ...draft().auto, enabled: 'yes' } }, 'invalid_auto'],
-    [{ auto: { ...draft().auto, maxResults: 11 } }, 'invalid_auto'],
-    [{ auto: { ...draft().auto, maxChunkChars: 2001 } }, 'invalid_auto'],
-    [{ auto: { ...draft().auto, timeoutMs: 15001 } }, 'invalid_auto'],
-    [{ auto: { ...draft().auto, minQueryChars: 0 } }, 'invalid_auto'],
+    [{ scope: { projects: {} } }, 'invalid_context_projects'],
+    [{ scope: { projects: [{ path: 'relative/path', knowledgeBaseIds: [] }] } }, 'invalid_context_projects'],
+    [{ scope: { sessions: [{ sessionId: '', knowledgeBaseIds: [] }] } }, 'invalid_context_sessions'],
   ]
   for (const [change, code] of invalid) {
     assert.throws(
@@ -102,18 +129,17 @@ test('retrieval settings reject invalid values with stable codes and never echo 
       (error) => error instanceof SettingsError && error.code === code && !String(error.message).includes(secret),
     )
   }
-  const defaults = normalizeRetrievalSettings({
-    enabled: false, tools, knowledgeBaseIds: [], resourceUrls: 'public', toolPrefix: 'kb', auto: { enabled: false },
-  })
+  const defaults = normalizeRetrievalSettings({ enabled: false, knowledgeBaseIds: [], toolPrefix: 'kb' })
   assert.equal(defaults.maxResults, 8)
   assert.equal(defaults.maxChunkChars, 1200)
+  assert.equal(defaults.maxReadChars, 12000)
   assert.equal(defaults.requestTimeoutMs, 30000)
-  assert.equal(defaults.chatTimeoutMs, 300000)
-  assert.deepEqual(defaults.auto, { enabled: false })
   assert.equal(defaults.baseUrl, undefined)
+  assert.deepEqual(defaults.scope, { projects: [], sessions: [] })
+  for (const key of ['auto', 'wiki', 'context']) assert.equal(key in defaults, false)
 })
 
-test('the browser view is allowlisted, bound to runtime values and omits credentials', () => {
+test('the browser view is allowlisted, bound to runtime values and omits credentials and automation', () => {
   const raw = {
     enabled: true,
     apiKey: 'host-only-secret-value',
@@ -122,10 +148,15 @@ test('the browser view is allowlisted, bound to runtime values and omits credent
       name: 'Managed key', workspaceName: 'Acme', createdAt: '2026-01-01T00:00:00.000Z',
     },
     maxResults: 500, maxChunkChars: 99999, unexpected: 'must-not-leak',
+    auto: { enabled: true }, wiki: { enabled: false }, context: { enabled: true },
   }
   const runtime = {
-    config: { tools, knowledgeBaseIds: ['kb-a'], maxResults: 6, maxChunkChars: 1500, requestTimeoutMs: 30000, chatTimeoutMs: 300000 },
-    auto: { enabled: true, maxResults: 4, maxChunkChars: 1200, timeoutMs: 8000, minQueryChars: 4 },
+    config: {
+      tools: UNIFIED_TOOLS, knowledgeBaseIds: ['kb-a'], maxResults: 6, maxChunkChars: 1500,
+      maxReadChars: 18000, requestTimeoutMs: 30000, chatTimeoutMs: 300000, toolPrefix: 'kb', tenantId: 't1',
+    },
+    maxReadChars: 18000,
+    scope: { projects: [{ path: projectPath, knowledgeBaseIds: ['kb-a'] }], sessions: [] },
   }
   const view = retrievalSettingsView(raw, runtime, 'http://127.0.0.1:62080')
   assert.equal(view.credentialSaved, true)
@@ -133,18 +164,22 @@ test('the browser view is allowlisted, bound to runtime values and omits credent
   assert.equal(view.managed.name, 'Managed key')
   assert.deepEqual(view.knowledgeBaseIds, ['kb-a'])
   assert.equal(view.maxResults, 6, 'the running configuration is authoritative when present')
-  assert.equal(view.auto.enabled, true)
+  assert.equal(view.maxReadChars, 18000)
+  assert.equal(view.toolPrefix, 'kb')
+  assert.equal(view.scope.projects[0].path, projectPath)
   assert.equal(view.effectiveBaseUrl, 'http://127.0.0.1:62080/api/v1')
-  assert.equal(JSON.stringify(view).includes(raw.apiKey), false)
-  assert.equal(JSON.stringify(view).includes('unexpected'), false)
-  assert.equal(JSON.stringify(view).includes('keyId'), false)
+  for (const key of ['auto', 'wiki', 'context', 'tools', 'chatTimeoutMs', 'resourceUrls', 'agentId']) {
+    assert.equal(key in view, false)
+  }
+  const serialized = JSON.stringify(view)
+  assert.equal(serialized.includes(raw.apiKey), false)
+  assert.equal(serialized.includes('must-not-leak'), false)
+  assert.equal(serialized.includes('keyId'), false)
 
-  const idle = retrievalSettingsView({ enabled: false, managed: raw.managed }, undefined, 'http://127.0.0.1:62080/')
+  const idle = retrievalSettingsView({ enabled: false, managed: raw.managed, context: { projects: [{ path: projectPath, knowledgeBaseIds: ['kb-a'] }] } }, undefined, 'http://127.0.0.1:62080/')
   assert.equal(idle.credentialSaved, false)
-  assert.equal(idle.auto.enabled, false)
-  assert.equal(idle.auto.maxResults, 4)
-  assert.equal(idle.auto.maxChunkChars, 1200)
-  assert.equal(idle.auto.timeoutMs, 8000)
+  assert.equal(idle.maxReadChars, 12000)
+  assert.equal(idle.scope.projects[0].path, projectPath)
   assert.equal(idle.effectiveBaseUrl, 'http://127.0.0.1:62080/api/v1')
 
   const remoteDraft = retrievalSettingsView(
@@ -157,8 +192,16 @@ test('the browser view is allowlisted, bound to runtime values and omits credent
   assert.equal(JSON.stringify(remoteDraft).includes('host-only-secret-value'), false)
 })
 
+test('knowledge option migration validates scope and read cap', () => {
+  assert.deepEqual(resolveKnowledgeOptions({}), { scope: { projects: [], sessions: [] }, maxReadChars: 12000 })
+  assert.equal(resolveKnowledgeOptions({ wiki: { maxReadChars: 5000 } }).maxReadChars, 5000)
+  assert.equal(resolveKnowledgeOptions({ maxReadChars: 9000, wiki: { maxReadChars: 5000 } }).maxReadChars, 9000)
+  assert.throws(() => resolveKnowledgeOptions({ scope: 'bad' }), { code: 'invalid_scope_bindings' })
+  assert.throws(() => resolveKnowledgeOptions({ maxReadChars: 10 }), { code: 'invalid_max_read_chars' })
+})
+
 test('managed credential helper keeps normalized settings and attaches only the secret and metadata', () => {
-  const settings = { enabled: true, tools, auto: { enabled: false } }
+  const settings = { enabled: true, tools: UNIFIED_TOOLS }
   const managed = { keyId: '1', installationId: '00000000-0000-0000-0000-000000000001' }
   const next = withManagedCredential(settings, managed, 'managed-secret')
   assert.deepEqual(next, { ...settings, apiKey: 'managed-secret', managed })
