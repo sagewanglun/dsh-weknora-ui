@@ -4,9 +4,10 @@
  * WeKnora owns shared enterprise knowledge (documents and compiled Wiki).
  * Project/session bindings in this file only narrow which knowledge bases a
  * tool call may use; they are not project-experience memory and never cause
- * prompt injection. The model-facing tools are always the same three read-only
- * operations, so the old per-tool switches and automatic-retrieval settings
- * are deliberately not part of the persisted schema anymore.
+ * prompt injection. Read-only retrieval is always available; three additional
+ * knowledge-management operations are opt-in through `management.enabled`.
+ * Old per-tool switches and automatic-retrieval settings are deliberately not
+ * part of the persisted schema anymore.
  */
 import path from 'node:path'
 
@@ -25,6 +26,10 @@ export const UNIFIED_TOOLS = Object.freeze({
   readDocument: true,
   ask: false,
 })
+
+/** Managed-key capabilities needed for all three opt-in management tools. */
+export const MANAGEMENT_CAPABILITIES = Object.freeze(['retrieve', 'ingest', 'manage_kbs'])
+const KNOWN_CAPABILITIES = Object.freeze(['retrieve', 'ingest', 'manage_kbs'])
 
 export class SettingsError extends Error {
   constructor(code) { super(code); this.name = 'SettingsError'; this.code = code }
@@ -172,6 +177,14 @@ export function normalizeRetrievalSettings(input, existing = {}) {
   const agentId = typeof existing.agentId === 'string' && existing.agentId ? existing.agentId.slice(0, 128) : undefined
   const tenantInput = input.tenantId === undefined ? existing.tenantId : input.tenantId
   const tenantId = optional(tenantInput, 128, 'invalid_tenant_id')
+  let management = existing.management?.enabled === true
+  if (input.management !== undefined) {
+    if (!record(input.management)
+      || (input.management.enabled !== undefined && typeof input.management.enabled !== 'boolean')) {
+      fail('invalid_management')
+    }
+    if (input.management.enabled !== undefined) management = input.management.enabled
+  }
 
   // Retained as fixed transport values for the official client. They are not
   // user-facing: this connector never registers ask/chat or resources.
@@ -204,6 +217,7 @@ export function normalizeRetrievalSettings(input, existing = {}) {
     ...(agentId ? { agentId } : {}),
     ...(tenantId ? { tenantId } : {}),
     scope: options.scope,
+    management: { enabled: management },
   }
 }
 
@@ -220,6 +234,11 @@ export function retrievalSettingsView(raw, runtime, gatewayOrigin) {
   const maxReadChars = runtime?.maxReadChars ?? bounded(source.maxReadChars ?? sourceWiki.maxReadChars, 12000, LIMITS.maxReadChars)
   const requestTimeoutMs = cfg?.requestTimeoutMs ?? bounded(source.requestTimeoutMs, 30000, LIMITS.requestTimeoutMs)
   const managed = record(source.managed) && typeof source.managed.keyId === 'string'
+  const managedCapabilities = managed && Array.isArray(source.managed.capabilities)
+    ? KNOWN_CAPABILITIES.filter((capability) => source.managed.capabilities.includes(capability))
+    : []
+  const managedHasManagement = MANAGEMENT_CAPABILITIES.every((capability) => managedCapabilities.includes(capability))
+  const managementRequested = source.management?.enabled === true
   const projectRows = Array.isArray(runtime?.scope?.projects) ? runtime.scope.projects : Array.isArray(sourceScope.projects) ? sourceScope.projects : []
   const sessionRows = Array.isArray(runtime?.scope?.sessions) ? runtime.scope.sessions : Array.isArray(sourceScope.sessions) ? sourceScope.sessions : []
   return {
@@ -240,6 +259,12 @@ export function retrievalSettingsView(raw, runtime, gatewayOrigin) {
     requestTimeoutMs,
     toolPrefix: cfg?.toolPrefix ?? 'weknora',
     tenantId: cfg?.tenantId ?? (typeof source.tenantId === 'string' ? source.tenantId : ''),
+    management: {
+      enabled: managementRequested,
+      managedCapabilities,
+      needsAuthorization: managed && managementRequested && !managedHasManagement,
+      needsDowngrade: managed && !managementRequested && managedHasManagement,
+    },
     scope: {
       projects: projectRows.filter((p) => record(p) && typeof p.path === 'string').map((p) => ({
         ...(typeof p.label === 'string' && p.label ? { label: p.label } : {}), path: p.path,

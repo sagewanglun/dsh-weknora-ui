@@ -91,14 +91,15 @@ window.__ModuleLoader__.load({
       adminLoginExpired: '登录状态已失效，请回到「知识库」重新登录。',
       adminManagedTitle: '自动配置（推荐）',
       adminManagedDesc: 'DSH 使用你当前在知识库页面登录的组织所有者身份，向嵌入的 WeKnora 服务创建一个专用 API Key。密钥只写入 DSH Host 的配置，不回传到浏览器。',
-      adminManagedScope: '最小权限：仅知识检索（retrieve）；无知识库管理、写入或模型问答权限。',
+      adminManagedScope: '托管密钥权限随下方“允许模型管理知识库”开关同步：关闭时仅知识检索（retrieve）；开启时增加文档写入/解析（ingest）和知识库创建（manage_kbs），并允许访问当前组织全部知识库。不授予完整管理员权限或模型问答。',
       adminManagedName: '密钥名称：',
-      adminManagedKbHint: '未选择知识库时，该密钥可检索当前组织可见的全部知识库。',
+      adminManagedKbHint: '关闭知识库管理时，未选择知识库表示该密钥可检索当前组织可见的全部知识库；开启管理后密钥可访问全部知识库。配置的知识库范围只过滤检索与读取工具，管理工具不受该范围限制。',
       adminConfirm: '我确认以组织所有者身份开通仅用于只读检索的托管密钥',
-      adminAuthorize: '自动开通只读检索',
-      adminReauthorize: '同步托管密钥范围',
+      adminConfirmManagement: '我确认以组织所有者身份开通或同步知识管理托管密钥：增加文档写入/解析（ingest）与知识库创建（manage_kbs）权限，并允许访问当前组织全部知识库',
+      adminAuthorize: '自动开通托管密钥',
+      adminReauthorize: '同步托管密钥权限',
       adminAuthorizing: '正在配置…',
-      adminManagedActive: '已由 DSH 自动托管只读密钥',
+      adminManagedActive: '已由 DSH 自动托管密钥',
       adminManagedKeyName: '托管密钥',
       adminManagedWorkspace: '所属组织',
       adminRevokeConfirm: '我确认吊销 DSH 托管的密钥并清除已保存的凭证',
@@ -106,13 +107,13 @@ window.__ModuleLoader__.load({
       adminRevoking: '正在吊销…',
       adminRevokeOnly: '只能吊销由本插件自动创建的密钥，不会操作手动填写的密钥。',
       adminManualTitle: '手动 API Key',
-      adminManualDesc: '无法自动开通时，可在 WeKnora 的 API Key 页面创建仅含知识检索权限的密钥，再粘贴到下方。',
+      adminManualDesc: '无法自动开通时，可在 WeKnora 的 API Key 页面创建密钥：只读检索需 retrieve；知识库管理还需 ingest 与 manage_kbs，并允许访问所需知识库。',
       adminCredentialSaved: '已保存 API Key（出于安全考虑不会回显）',
       adminCredentialMissing: '尚未保存 API Key',
       adminCredentialManaged: '当前使用 DSH 托管密钥。如需改用手动 Key，请先吊销托管密钥。',
       adminKeyLabel: 'WeKnora API Key',
       adminKeyPlaceholderSaved: '已保存；留空保持不变，输入新值可替换',
-      adminKeyPlaceholder: '粘贴仅授权知识检索的 API Key',
+      adminKeyPlaceholder: '粘贴所需权限的 API Key',
       adminKeyPlaceholderManaged: '由自动配置托管',
       adminKeyHint: '密钥仅提交给 DSH Host，由后端使用 X-API-Key 调用配置的 WeKnora 服务。留空不会清除已保存的密钥。',
       adminClear: '保存时清除已保存的手动 API Key',
@@ -123,12 +124,20 @@ window.__ModuleLoader__.load({
       adminKbLoading: '正在等待登录后的知识库列表；留空表示允许访问凭据可见的全部知识库。',
       adminKbNone: '当前没有可列出的知识库。留空表示允许访问该凭据可见的全部知识库。',
       adminKbCount: '已选择 {selected} 个，当前发现 {visible} 个知识库。',
-      adminToolsLabel: '模型可使用的只读工具',
+      adminToolsLabel: '模型可用的知识工具',
       adminToolSearch: '检索片段',
       adminToolRead: '读取整篇文档',
       adminToolList: '列出知识库',
       adminToolAsk: '模型问答（ask）',
-      adminToolsManagedHint: '统一只读工具：weknora_search 同时检索企业文档与 Wiki；weknora_read_document 按命中来源读取原文或 Wiki 页面；weknora_list_knowledge_bases 查看当前范围。',
+      adminToolsManagedHint: '只读入口：weknora_search 同时检索企业文档与 Wiki；weknora_read_document 按命中来源读取原文或 Wiki 页面；weknora_list_knowledge_bases 查看当前范围。',
+      adminManagementLabel: '允许模型管理知识库（默认关闭）',
+      adminManagementHint: '开启后额外提供创建知识库、列出文档、上传工作区文件三个工具；只在用户明确要求时调用。管理工具可操作该密钥可见的知识库，不受检索范围过滤，会改变共享知识库，且不支持删除或覆盖。',
+      adminManagementManualHint: '手动 API Key 需由你在 WeKnora 中授予 retrieve、ingest 与 manage_kbs；仅含 retrieve 时管理调用会被服务端拒绝。',
+      adminManagementScopeRead: '托管密钥当前权限：只读检索（retrieve）。',
+      adminManagementScopeWrite: '托管密钥当前权限：知识检索、文档写入/解析（ingest）与创建知识库（manage_kbs）。为允许创建知识库，此密钥可访问当前组织全部知识库；检索与读取工具按已配置范围过滤，管理工具不受该范围限制。',
+      adminManagementSync: '当前托管密钥的权限与管理开关不一致，模型尚未获得管理工具。请勾选下方确认并点击“同步托管密钥权限”。',
+      adminToolsManagementHint: '已开启知识库管理，额外工具：weknora_create_knowledge_base、weknora_list_documents、weknora_upload_document。上传后文档异步解析，需用列表工具复查状态。',
+      adminInvalidManagement: '知识库管理设置无效，请刷新后重试。',
       adminAutoLabel: '按需检索（不自动注入）',
       adminAutoHint: '模型只在任务需要时主动检索，不会每轮自动搜索或向提示词注入目录、简报。',
       adminAutoMax: '自动检索返回上限',
@@ -287,14 +296,15 @@ window.__ModuleLoader__.load({
       adminLoginExpired: 'Your login has expired. Return to Knowledge and sign in again.',
       adminManagedTitle: 'Automatic setup (recommended)',
       adminManagedDesc: 'DSH uses the workspace-owner identity you signed in with on the Knowledge page to create a dedicated API key in the embedded WeKnora service. The key is written only into the DSH Host configuration and is never sent back to the browser.',
-      adminManagedScope: 'Least privilege: retrieval only (retrieve); no knowledge-base management, write, or model-question permissions.',
+      adminManagedScope: 'The managed key follows the “Allow the model to manage knowledge bases” switch below: off grants retrieval only (retrieve); on adds document ingest (ingest) and knowledge-base creation (manage_kbs) and allows access to all knowledge bases in this workspace. It grants no full-admin or model-question permissions.',
       adminManagedName: 'Key name: ',
-      adminManagedKbHint: 'With no knowledge bases selected, the key can search every knowledge base visible to this workspace.',
+      adminManagedKbHint: 'With knowledge management off, no selected knowledge bases lets the key search every knowledge base visible to the workspace. With management on the key can reach all knowledge bases. The configured knowledge-base scope filters retrieval and read tools only; management tools are not limited by it.',
       adminConfirm: 'I confirm provisioning a read-only managed key as the workspace owner',
-      adminAuthorize: 'Provision read-only retrieval',
-      adminReauthorize: 'Sync managed key scope',
+      adminConfirmManagement: 'I confirm provisioning or syncing the knowledge-management managed key as the workspace owner: adding document ingest and knowledge-base creation (ingest and manage_kbs), with access to every knowledge base in this workspace',
+      adminAuthorize: 'Provision managed key',
+      adminReauthorize: 'Sync managed key permissions',
       adminAuthorizing: 'Configuring…',
-      adminManagedActive: 'DSH manages this read-only retrieval key',
+      adminManagedActive: 'DSH manages this API key',
       adminManagedKeyName: 'Managed key',
       adminManagedWorkspace: 'Workspace',
       adminRevokeConfirm: 'I confirm revoking the DSH-managed key and clearing the saved credential',
@@ -302,13 +312,13 @@ window.__ModuleLoader__.load({
       adminRevoking: 'Revoking…',
       adminRevokeOnly: 'Only keys created automatically by this plugin can be revoked here. Manually entered keys are never touched.',
       adminManualTitle: 'Manual API key',
-      adminManualDesc: 'If automatic setup is unavailable, create a key with retrieval-only permissions on WeKnora’s API keys page and paste it below.',
+      adminManualDesc: 'If automatic setup is unavailable, create a key on WeKnora’s API keys page: retrieval needs retrieve; knowledge management additionally needs ingest and manage_kbs, with access to the needed knowledge bases.',
       adminCredentialSaved: 'An API key is saved (never displayed again)',
       adminCredentialMissing: 'No API key saved yet',
       adminCredentialManaged: 'A DSH-managed key is active. Revoke it first to switch to a manual key.',
       adminKeyLabel: 'WeKnora API key',
       adminKeyPlaceholderSaved: 'Saved; leave blank to keep it, or enter a replacement',
-      adminKeyPlaceholder: 'Paste a knowledge-retrieval-only API key',
+      adminKeyPlaceholder: 'Paste an API key with the required permissions',
       adminKeyPlaceholderManaged: 'Managed automatically',
       adminKeyHint: 'The key is sent only to the DSH Host, which calls the configured WeKnora service with X-API-Key. Leaving it blank keeps the saved key.',
       adminClear: 'Clear the saved manual API key when saving',
@@ -319,12 +329,20 @@ window.__ModuleLoader__.load({
       adminKbLoading: 'Waiting for the signed-in knowledge base list. Leaving this empty allows all knowledge bases visible to the credential.',
       adminKbNone: 'No knowledge bases are currently listed. Leaving this empty allows all knowledge bases visible to the credential.',
       adminKbCount: 'Selected {selected}; {visible} currently discovered.',
-      adminToolsLabel: 'Read-only tools available to the model',
+      adminToolsLabel: 'Knowledge tools available to the model',
       adminToolSearch: 'Search passages',
       adminToolRead: 'Read a whole document',
       adminToolList: 'List knowledge bases',
       adminToolAsk: 'Model Q&A (ask)',
-      adminToolsManagedHint: 'Three read-only tools: weknora_search queries enterprise documents and Wiki together; weknora_read_document reads the original document or Wiki page according to the hit; weknora_list_knowledge_bases shows the current scope.',
+      adminToolsManagedHint: 'Read-only entry points: weknora_search queries enterprise documents and Wiki together; weknora_read_document reads the original document or Wiki page according to the hit; weknora_list_knowledge_bases shows the current scope.',
+      adminManagementLabel: 'Allow the model to manage knowledge bases (off by default)',
+      adminManagementHint: 'When enabled, three extra tools create a knowledge base, list documents, and upload a workspace file. Use them only when the user explicitly asks. Management tools can act on any knowledge base visible to the key, regardless of the retrieval scope; they change shared knowledge and offer no delete or overwrite.',
+      adminManagementManualHint: 'For a manual API key, grant retrieve, ingest, and manage_kbs in WeKnora. With retrieve only, management calls are rejected by the server.',
+      adminManagementScopeRead: 'Managed key permissions: read-only retrieval (retrieve).',
+      adminManagementScopeWrite: 'Managed key permissions: retrieval, document ingest (ingest), and knowledge-base creation (manage_kbs). Creating knowledge bases requires access to all knowledge bases in this workspace; retrieval and read tools filter by the configured scope, while management tools are not limited by it.',
+      adminManagementSync: 'The managed key’s permissions do not match the management switch, so management tools are not available to the model yet. Confirm below and click “Sync managed key permissions”.',
+      adminToolsManagementHint: 'Knowledge-base management is enabled. Extra tools: weknora_create_knowledge_base, weknora_list_documents, weknora_upload_document. Uploaded documents parse asynchronously; use the list tool to check status.',
+      adminInvalidManagement: 'The knowledge-base management setting is invalid. Refresh and try again.',
       adminAutoLabel: 'On-demand retrieval (no automatic injection)',
       adminAutoHint: 'The model retrieves only when a task needs it. No automatic search, Wiki index or brief is injected on every turn.',
       adminAutoMax: 'Automatic search result limit',
@@ -527,6 +545,7 @@ window.__ModuleLoader__.load({
       save_failed: 'configSaveFailed',
       invalid_request: 'configSaveFailed',
       invalid_settings: 'adminInvalidNumber',
+      invalid_management: 'adminInvalidManagement',
       invalid_api_key: 'adminInvalidApiKey',
       invalid_enabled: 'adminInvalidNumber',
       invalid_tools: 'adminInvalidNoTool',
@@ -584,6 +603,7 @@ window.__ModuleLoader__.load({
       const raw = record(data.settings) ? data.settings : {}
       const rawScope = record(raw.scope) ? raw.scope : {}
       const rawManaged = record(raw.managed) ? raw.managed : null
+      const rawManagement = record(raw.management) ? raw.management : {}
       const maxResults = boundedInt(raw.maxResults, 8, 1, 20)
       const maxChunkChars = boundedInt(raw.maxChunkChars, 1200, 100, 8000)
       const maxReadChars = boundedInt(raw.maxReadChars, 12000, 500, 30000)
@@ -607,6 +627,14 @@ window.__ModuleLoader__.load({
         requestTimeoutMs,
         toolPrefix: /^[a-z][a-z0-9_]{0,31}$/.test(raw.toolPrefix) ? raw.toolPrefix : 'weknora',
         tenantId: safeString(raw.tenantId, 128),
+        management: {
+          enabled: rawManagement.enabled === true,
+          managedCapabilities: Array.isArray(rawManagement.managedCapabilities)
+            ? [...new Set(rawManagement.managedCapabilities.filter((capability) => ['retrieve', 'ingest', 'manage_kbs'].includes(capability)))]
+            : [],
+          needsAuthorization: rawManagement.needsAuthorization === true,
+          needsDowngrade: rawManagement.needsDowngrade === true,
+        },
         scope: {
           projects: Array.isArray(rawScope.projects)
             ? rawScope.projects.filter(record).map((entry) => ({
@@ -675,6 +703,7 @@ window.__ModuleLoader__.load({
         requestTimeoutMs: String(boundedInt(value.requestTimeoutMs, 30000, 100, 120000)),
         toolPrefix: typeof value.toolPrefix === 'string' && value.toolPrefix ? value.toolPrefix : 'weknora',
         tenantId: typeof value.tenantId === 'string' ? value.tenantId : '',
+        management: value.management?.enabled === true,
         scope: {
           projects: Array.isArray(scope.projects) ? scope.projects.map((entry) => ({
             label: typeof entry?.label === 'string' ? entry.label : '',
@@ -695,6 +724,7 @@ window.__ModuleLoader__.load({
     }
 
     function validateAdminForm(form, options = {}) {
+      if (typeof form.management !== 'boolean') return { ok: false, key: 'adminInvalidManagement' }
       if (options.forProvision && form.enabled !== true) return { ok: false, key: 'adminNeedEnable' }
       if (options.forProvision && String(form.baseUrl || '').trim() !== '') return { ok: false, key: 'adminNeedDefaultEndpoint' }
       if (options.managedCredential && String(form.apiKey || '').trim() !== '') return { ok: false, key: 'adminInvalidManualManaged' }
@@ -775,6 +805,7 @@ window.__ModuleLoader__.load({
       const ids = (values) => [...new Set((Array.isArray(values) ? values : []).map(id).filter(Boolean))].slice(0, 500)
       const retrieval = {
         enabled: form.enabled === true,
+        management: { enabled: form.management === true },
         knowledgeBaseIds: ids(form.knowledgeBaseIds),
         maxResults: Number(id(form.maxResults)),
         maxChunkChars: Number(id(form.maxChunkChars)),
@@ -1726,6 +1757,10 @@ window.__ModuleLoader__.load({
       const session = snapshot?.provision?.session || {}
       const managedCredential = settings.credentialSaved === true && settings.managedCredential === true
       const hasManualKey = settings.credentialSaved === true && settings.managedCredential !== true
+      const managedCapabilities = Array.isArray(settings.management?.managedCapabilities) ? settings.management.managedCapabilities : []
+      const managedHasManagement = ['retrieve', 'ingest', 'manage_kbs'].every((capability) => managedCapabilities.includes(capability))
+      const managementSyncNeeded = managedCredential && ((form.management === true) !== managedHasManagement)
+      const managementToolsEnabled = form.management === true && (!managedCredential || managedHasManagement)
       const workspace = session.workspace || {}
       const authenticatedWorkspace = session.authenticated === true && session.workspaceRequired !== true
       const ownerReady = authenticatedWorkspace && workspace.canProvision === true
@@ -1962,7 +1997,7 @@ window.__ModuleLoader__.load({
                 type: 'checkbox', checked: confirmManaged, disabled: locked,
                 onChange: (event) => setConfirmManaged(event?.target?.checked === true),
               }),
-              h('span', null, t('adminConfirm'))),
+              h('span', null, t(form.management === true ? 'adminConfirmManagement' : 'adminConfirm'))),
             h('div', { className: 'dsh-weknora-admin-actions' },
               h('button', {
                 type: 'button', className: 'dsh-weknora-config-save',
@@ -2199,7 +2234,20 @@ window.__ModuleLoader__.load({
             !settings.credentialSaved && !form.apiKey.trim()
               ? h('div', { className: 'dsh-weknora-config-msg is-warning', role: 'status' }, h('span', null, t('adminNoCredential')))
               : null,
-            h('p', { className: 'dsh-weknora-admin-note', style: { marginTop: '-6px' } }, t('adminToolsManagedHint')),
+            h('label', { className: 'dsh-weknora-admin-check' },
+              h('input', {
+                type: 'checkbox', checked: form.management === true, disabled: locked,
+                onChange: (event) => { update({ management: event?.target?.checked === true }); setConfirmManaged(false) },
+              }),
+              h('span', null, t('adminManagementLabel'))),
+            h('p', { className: 'dsh-weknora-admin-note', style: { marginTop: '-6px' } }, t('adminManagementHint')),
+            form.management === true && !managedCredential
+              ? h('p', { className: 'dsh-weknora-admin-note' }, t('adminManagementManualHint')) : null,
+            managedCredential
+              ? h('p', { className: 'dsh-weknora-admin-note' }, t(managedHasManagement ? 'adminManagementScopeWrite' : 'adminManagementScopeRead')) : null,
+            managementSyncNeeded
+              ? h('div', { className: 'dsh-weknora-config-msg is-warning', role: 'status' }, h('span', null, t('adminManagementSync'))) : null,
+            h('p', { className: 'dsh-weknora-admin-note', style: { marginTop: '-6px' } }, t(managementToolsEnabled ? 'adminToolsManagementHint' : 'adminToolsManagedHint')),
             h('p', { className: 'dsh-weknora-admin-note', style: { marginTop: '-6px' } }, t('adminAutoHint')),
             knowledgeFields,
             h('fieldset', { className: 'dsh-weknora-admin-fieldset' },

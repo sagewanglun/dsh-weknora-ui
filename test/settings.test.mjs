@@ -42,6 +42,7 @@ test('settings have one fixed read-only surface and preserve a manual key', () =
   assert.equal('auto' in normalized, false)
   assert.equal('wiki' in normalized, false)
   assert.equal('context' in normalized, false)
+  assert.deepEqual(normalized.management, { enabled: false }, 'knowledge-base management is opt-in')
   assert.equal('chatTimeoutMs' in normalized, true, 'transport-only values are retained for the official client')
   assert.equal('resourceUrls' in normalized, true)
   assert.equal(normalized.scope.projects[0].label, 'Acme')
@@ -76,6 +77,7 @@ test('old per-tool switches and automation fields are ignored and migrated, neve
   assert.equal(inherited.maxReadChars, 9000)
   assert.deepEqual(inherited.scope, old.scope)
   assert.deepEqual(inherited.tools, UNIFIED_TOOLS)
+  assert.deepEqual(inherited.management, { enabled: false })
 })
 
 test('manual credentials can be cleared, while managed credentials require revocation', () => {
@@ -122,6 +124,9 @@ test('invalid values fail with stable codes and never echo a secret', () => {
     [{ scope: { projects: {} } }, 'invalid_context_projects'],
     [{ scope: { projects: [{ path: 'relative/path', knowledgeBaseIds: [] }] } }, 'invalid_context_projects'],
     [{ scope: { sessions: [{ sessionId: '', knowledgeBaseIds: [] }] } }, 'invalid_context_sessions'],
+    [{ management: 'yes' }, 'invalid_management'],
+    [{ management: [] }, 'invalid_management'],
+    [{ management: { enabled: 'yes' } }, 'invalid_management'],
   ]
   for (const [change, code] of invalid) {
     assert.throws(
@@ -137,6 +142,36 @@ test('invalid values fail with stable codes and never echo a secret', () => {
   assert.equal(defaults.baseUrl, undefined)
   assert.deepEqual(defaults.scope, { projects: [], sessions: [] })
   for (const key of ['auto', 'wiki', 'context']) assert.equal(key in defaults, false)
+})
+
+test('management is persisted as an explicit opt-in and the view reports managed-key permission drift', () => {
+  const enabled = normalizeRetrievalSettings({ ...draft(), management: { enabled: true } })
+  assert.deepEqual(enabled.management, { enabled: true })
+  const inherited = normalizeRetrievalSettings({ enabled: true }, enabled)
+  assert.deepEqual(inherited.management, { enabled: true })
+  const disabled = normalizeRetrievalSettings({ enabled: true, management: { enabled: false } }, inherited)
+  assert.deepEqual(disabled.management, { enabled: false })
+
+  const managed = {
+    keyId: '77', installationId: '00000000-0000-0000-0000-000000000001',
+    capabilities: ['retrieve', 'unexpected'], knowledgeBaseIds: [],
+  }
+  const readOnly = retrievalSettingsView({ ...draft(), management: { enabled: true }, managed }, undefined, 'http://127.0.0.1:62080')
+  assert.deepEqual(readOnly.management, {
+    enabled: true, managedCapabilities: ['retrieve'], needsAuthorization: true, needsDowngrade: false,
+  })
+  assert.equal(JSON.stringify(readOnly).includes('unexpected'), false)
+  assert.equal(JSON.stringify(readOnly).includes('keyId'), false)
+
+  const all = { ...managed, capabilities: ['retrieve', 'ingest', 'manage_kbs'] }
+  const granted = retrievalSettingsView({ ...draft(), management: { enabled: true }, managed: all }, undefined, 'http://127.0.0.1:62080')
+  assert.deepEqual(granted.management, {
+    enabled: true, managedCapabilities: ['retrieve', 'ingest', 'manage_kbs'],
+    needsAuthorization: false, needsDowngrade: false,
+  })
+  const downgrade = retrievalSettingsView({ ...draft(), management: { enabled: false }, managed: all }, undefined, 'http://127.0.0.1:62080')
+  assert.equal(downgrade.management.needsAuthorization, false)
+  assert.equal(downgrade.management.needsDowngrade, true)
 })
 
 test('the browser view is allowlisted, bound to runtime values and omits credentials and automation', () => {

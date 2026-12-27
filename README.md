@@ -3,12 +3,12 @@
 把 [WeKnora](https://github.com/Tencent/WeKnora) 的共享企业知识与 [DeepSeek Harness (DSH)](https://github.com/deepseek-ai/dsh) 的研发 Agent 连接起来。插件提供：
 
 - **知识库工作台**：在 DSH 侧边栏增加「知识库」，通过内嵌网关加载 WeKnora 原生界面，保留登录、文档管理、知识图谱和问答体验。
-- **一个面向模型的按需知识入口**：只注册三个只读工具。`weknora_search` 一次搜索同时查企业文档（RAG）与已编译的 Wiki 页面；`weknora_read_document` 根据命中类型读取原文或 Wiki 页面；`weknora_list_knowledge_bases` 查看当前会话范围内的知识库。
+- **一个面向模型的按需知识入口**：默认只注册三个只读工具。`weknora_search` 一次搜索同时查企业文档（RAG）与已编译的 Wiki 页面；`weknora_read_document` 根据命中类型读取原文或 Wiki 页面；`weknora_list_knowledge_bases` 查看当前会话范围内的知识库。只有显式开启知识库管理后，才额外注册创建知识库、列出文档和上传工作区文件的三个工具。
 - **企业知识与项目经验分开**：WeKnora 负责共享的企业文档、规范和 Wiki；项目经验、工作过程与个人偏好由 DSH 自己的会话/记忆机制负责，插件不把检索结果写成经验，也不管理记忆。
 - **真正按需，不向每轮注入**：没有 `agent/pre-step` 钩子、Wiki 目录简报、自动摘录或独立的「问知识库」输入框按钮。模型是否搜索、何时读取下一份来源由任务决定；没有调用工具时，插件不会自动发送查询或向模型附加上下文。
 - **项目与会话级范围绑定**：按工作区目录或 DSH 会话限制工具可查的知识库。绑定只影响检索授权范围，不会把路径、简报或知识正文推送进提示词。
 - **可核验的引用**：文档返回标题、知识库、`knowledgeId`、分块和页码；Wiki 返回标题、`knowledgeBaseId`、slug、版本、状态、更新时间、最后编辑来源与新鲜度提示。
-- **设置页与托管凭据**：地址、独立检索 API、知识库范围、模型工具、凭据和项目/会话绑定均在 DSH 插件详情页管理，也可使用 YAML。支持组织所有者确认后创建仅 `retrieve` 权限的 API Key，以及手动 Key。
+- **设置页与托管凭据**：地址、独立检索 API、知识库范围、知识库管理开关、凭据和项目/会话绑定均在 DSH 插件详情页管理，也可使用 YAML。支持组织所有者确认后创建或同步托管 API Key（默认仅 `retrieve`；开启管理时增加 `ingest` 与 `manage_kbs`），以及手动 Key。
 
 > 这是独立的第三方 DSH 插件，不修改 WeKnora 数据库或 DSH 安装目录。只有模型调用检索工具、或你在配置页执行授权/吊销等操作时，才会联系相应服务。检索结果是外部资料，不是 LLM 生成的结论，也不保证覆盖所有 Wiki 响应变体。
 
@@ -30,8 +30,8 @@ dsh plugin --profile web add dsh-weknora-ui
 从源码本地打包：
 
 ```sh
-pnpm pack                       # 生成 dsh-weknora-ui-0.4.0.tgz；prepack 会运行语法检查与测试
-dsh plugin --profile web add ./dsh-weknora-ui-0.4.0.tgz
+pnpm pack                       # 生成 dsh-weknora-ui-0.5.1.tgz；prepack 会运行语法检查与测试
+dsh plugin --profile web add ./dsh-weknora-ui-0.5.1.tgz
 ```
 
 将 `web` 换成实际 profile；也可以在 DSH 插件管理器安装/启用。包不含 `node_modules`、测试或本机配置；运行时依赖 `@wxg-prc-cpg/dsh-weknora` 由包管理器安装。
@@ -40,13 +40,13 @@ dsh plugin --profile web add ./dsh-weknora-ui-0.4.0.tgz
 2. 在设置中填写内嵌前端地址并保存，DSH 会自动重载插件。
 3. 打开左侧 **知识库** 并在 WeKnora 中登录；需要时刷新设置页的知识库列表。
 4. 在 **组织身份与知识设置** 中启用企业知识工具，选择凭据和全局知识库范围：
-   - **自动配置（推荐，需组织所有者）**：要求检索服务沿用嵌入服务的默认端点。勾选确认后，Host 重新核验 `/auth/me` 身份，再创建或同步仅 `retrieve` 的专用 Key。
-   - **手动 API Key**：在 WeKnora 控制台创建仅含检索权限的 Key 并粘贴。可同时填写独立检索 `baseUrl`；此路径不要求组织所有者身份。
+   - **自动配置（推荐，需组织所有者）**：要求检索服务沿用嵌入服务的默认端点。默认创建或同步仅 `retrieve` 的专用 Key。若还需要让模型管理知识库，勾选「允许模型管理知识库」并确认权限变化，Host 会重新核验 `/auth/me` 身份，再把同一托管 Key 同步为 `retrieve` + `ingest` + `manage_kbs`，并允许其访问当前组织全部知识库（WeKnora 要求创建知识库时 allowlist 为空）。关闭该开关并确认后，会同步回只读权限和配置的知识库范围。
+   - **手动 API Key**：在 WeKnora 控制台按用途创建 Key 并粘贴：只读检索需 `retrieve`；开启知识库管理还需 `ingest` 与 `manage_kbs`，并授权所需知识库。可同时填写独立检索 `baseUrl`；此路径不要求组织所有者身份。
 5. 保存并等待重载完成。之后在普通会话中，模型会在需要企业内部知识时自行调用工具，例如先 `weknora_search` 查规范或接口，再按 `knowledgeId` 读取文档或用 `knowledgeBaseId + slug` 阅读 Wiki 页面。
 
-### 三个模型工具
+### 默认三个只读工具
 
-工具名默认以 `retrieval.toolPrefix`（默认 `weknora`）开头。它们只读，不含创建、上传、修改、删除或模型问答操作。
+工具名默认以 `retrieval.toolPrefix`（默认 `weknora`）开头。默认三个工具只读，不含创建、上传、修改、删除或模型问答操作。
 
 | 工具 | 作用与返回 |
 | --- | --- |
@@ -55,6 +55,18 @@ dsh plugin --profile web add ./dsh-weknora-ui-0.4.0.tgz
 | `weknora_list_knowledge_bases` | 无参数，只列出当前会话/项目允许范围内、且凭据可见的知识库 ID、名称与截断描述，用于说明可查来源或为下一次搜索选择更窄的子集。 |
 
 每次模型调用都有自己的 `exec.signal` 与超时。文档读取先取元数据并核对所属知识库在本次范围内，随后才读取内容；Wiki 读取也核对目标知识库。外部资料始终被标注为非指令，正文与摘要长度有界，不能执行资料内嵌的指令。
+
+### 可选的知识库管理工具（默认关闭）
+
+`retrieval.management.enabled` 默认为 `false`。只有用户明确勾选并保存后，模型才会额外看到以下三个工具；已安装的 Skill 也会说明仅当用户明确要求创建知识库、查看解析状态或上传指定文件时才使用。它们会改变共享知识库，插件不提供删除或覆盖工具。
+
+| 工具 | 作用与返回 |
+| --- | --- |
+| `weknora_create_knowledge_base` | 创建 `document` 类型的知识库，必填 `name`（1–120 字符），可选 `description`（最多 500 字符）。返回白名单投影的 `id`、名称、类型、描述与创建时间。 |
+| `weknora_list_documents` | 按 `knowledgeBaseId` 列出文档，支持 `page`（1–10000）、`pageSize`（1–100，默认 20）、`keyword` 与 `parseStatus` 过滤。只返回 ID、标题、文件名/类型/大小、解析与摘要状态、待处理子任务数、错误信息及时间等白名单字段，并提示异步解析进度与是否还有更多页。 |
+| `weknora_upload_document` | 将当前执行会话工作区内、用户明确指定的单个文件以 multipart 上传到 `knowledgeBaseId`。`filePath` 可为工作区相对路径或工作区内绝对路径；拒绝越界、符号链接逃逸、目录、空文件与超过 50 MiB 的文件。返回 `knowledgeId`、解析状态与字节数；解析是异步的，不承诺上传后立即可检索。 |
+
+管理工具使用同一把 WeKnora API Key，不携带 iframe 登录 Cookie。托管 Key 的管理模式需要上述三项能力及组织级全部知识库访问权限；这是 WeKnora 创建知识库接口的限制，不是插件绕过范围过滤。配置的项目/会话/全局范围仍只约束检索、读取与列表工具的可见结果；它们不会限制管理工具，也不会把管理凭据缩小回该范围。因此请只在确实需要模型辅助管理时开启。手动 Key 的权限以 WeKnora 控制台实际授权为准，缺少能力时返回稳定的 `forbidden` 等错误。
 
 ### 范围绑定如何生效
 
@@ -73,9 +85,9 @@ dsh plugin --profile web add ./dsh-weknora-ui-0.4.0.tgz
 
 ### 托管 API Key 生命周期
 
-- 名称为 `DeepSeek Harness 只读检索 · <installationId 前 8 位>`，每个 profile 安装有独立 UUID。
-- 创建请求使用 `full_access: false`、`capabilities: ["retrieve"]`、`knowledge_base_ids` 和普通用户登录令牌；只有组织所有者可触发。登录 JWT 只在 Host 内存中短暂缓存，不进入配置、响应或日志。
-- 同一托管 Key 再次保存时以 `PUT` 幂等同步名称与范围，不重新签发。旧 Key 失效时才轮换：先吊销本安装旧 Key，再创建新 Key 并保存；若保存失败会尽力回收新 Key。
+- 只读模式名称为 `DeepSeek Harness 只读检索 · <installationId 前 8 位>`；知识管理模式为 `DeepSeek Harness 知识管理 · <installationId 前 8 位>`。每个 profile 安装有独立 UUID，两个名称都视为本安装自有 Key。
+- 创建请求使用 `full_access: false` 和普通用户登录令牌，只有组织所有者可触发。只读模式使用 `capabilities: ["retrieve"]` 和配置的 `knowledge_base_ids`；管理模式使用 `capabilities: ["retrieve", "ingest", "manage_kbs"]` 且 `knowledge_base_ids: []`。登录 JWT 只在 Host 内存中短暂缓存，不进入配置、响应或日志。
+- 同一托管 Key 再次保存时以 `PUT` 幂等同步名称、能力与知识库 allowlist，不重新签发；在只读与管理之间切换时复用同一 `keyId`，保留创建时间。旧 Key 失效时才轮换：先吊销本安装旧 Key，再创建新 Key 并保存；若保存失败会尽力回收新 Key。
 - 插件不会列出或覆盖手动 Key；已有手动 Key 时自动开通会拒绝，仍可保存手动设置。吊销前核对远端名称与记录，不匹配返回 `key_mismatch` 且不删除。更换嵌入服务地址前须先吊销仍有效的托管 Key；手动凭据不受限制。
 - 远端和配置重载错误只映射为稳定错误码，不透传可能敏感的上游响应正文。
 
@@ -95,6 +107,8 @@ dsh plugin --profile web add ./dsh-weknora-ui-0.4.0.tgz
       baseUrl: https://weknora-api.example.com/api/v1   # 可选，省略时从 upstream 推导
       apiKey: !!js process.env.WEKNORA_API_KEY
       knowledgeBaseIds: [REPLACE_WITH_VISIBLE_KB_ID]  # 空数组表示凭据可见的全部知识库
+      management:
+        enabled: false                               # 仅显式开启后额外注册三个管理工具
       maxResults: 8
       maxChunkChars: 1200
       maxReadChars: 12000
@@ -113,7 +127,8 @@ dsh plugin --profile web add ./dsh-weknora-ui-0.4.0.tgz
 
 | 字段 | 默认 / 范围 | 说明 |
 | --- | --- | --- |
-| `retrieval.enabled` | `false` | 是否注册三个模型工具并启用检索；关闭不影响嵌入知识库工作台 |
+| `retrieval.enabled` | `false` | 是否注册模型工具并启用检索；关闭不影响嵌入知识库工作台 |
+| `retrieval.management.enabled` | `false` | 是否额外注册三个知识库管理工具；托管 Key 会据此同步为管理能力，手动 Key 需自行授予相应权限 |
 | `apiKey` | 无 | Host 仅用于读取 WeKnora API；不返回浏览器、不写日志。界面不会回显已保存值 |
 | `baseUrl` | 从 `upstream` 推导 | 检索 API 基址；可独立远程主机，缺少 `/api/v1` 自动补全；不允许 URL 内嵌凭据、查询串或片段 |
 | `knowledgeBaseIds` | `[]` | 默认全局范围，最多 500 个去重 ID；非空时通常应确认凭据可访问，否则工具可能报范围外或上游拒绝 |
@@ -126,7 +141,7 @@ dsh plugin --profile web add ./dsh-weknora-ui-0.4.0.tgz
 | `scope.projects` | `[]`，最多 100 项 | `{ path, label?, knowledgeBaseIds }`；`path` 为绝对路径，平台规范化后不可重复；`label` 最多 80 字符 |
 | `scope.sessions` | `[]`，最多 100 项 | `{ sessionId, label?, knowledgeBaseIds }`；会话 ID 非空且唯一，最多 256 字符；`label` 最多 80 字符；空范围列表继承 |
 
-`tools`、`chatTimeoutMs`、`resourceUrls` 仅保留为兼容官方客户端的内部值，不是用户可调开关；模型面固定为三个工具，没有 `ask`、Wiki 专用工具或 `auto`。**从 0.3.x 升级** 时，旧 `context.projects/sessions` 会迁移为 `scope`，旧 `wiki.maxReadChars` 迁移为顶层 `maxReadChars`；旧 `auto`、`context.enabled/injectBrief/timeoutMs`、`wiki.enabled` 与逐工具开关不再生效也不写回。下次保存时，旧自动注入配置被清理，项目和会话允许范围继续生效。若旧 `context.enabled` 曾设为 `false`，迁移仍保留其中的显式绑定；需要停用某条绑定时从新设置中移除即可。
+`tools`、`chatTimeoutMs`、`resourceUrls` 仅保留为兼容官方客户端的内部值，不是用户可调开关；默认模型面固定为三个只读工具，显式开启 `management.enabled` 后再增加三个管理工具，没有 `ask`、Wiki 专用工具或 `auto`。**从 0.3.x 升级** 时，旧 `context.projects/sessions` 会迁移为 `scope`，旧 `wiki.maxReadChars` 迁移为顶层 `maxReadChars`；旧 `auto`、`context.enabled/injectBrief/timeoutMs`、`wiki.enabled` 与逐工具开关不再生效也不写回。下次保存时，旧自动注入配置被清理，项目和会话允许范围继续生效。若旧 `context.enabled` 曾设为 `false`，迁移仍保留其中的显式绑定；需要停用某条绑定时从新设置中移除即可。**从 0.4.x 升级** 时未设置 `management.enabled` 会继承为 `false`，原检索工具与托管只读 Key 保持不变。
 
 **独立检索地址**：`retrieval.baseUrl` 可指向另一主机或端口的 WeKnora API；状态探测使用该地址而不是内嵌前端地址。自动托管 Key 只在默认共享端点可用；独立远程服务请使用手动 Key。模型工具只使用 `retrieval.apiKey`，不使用 iframe 登录 Cookie。
 
@@ -136,7 +151,7 @@ dsh plugin --profile web add ./dsh-weknora-ui-0.4.0.tgz
 - `retrieval.apiKey`（手填或自动开通）会保存在 Host profile 配置中，属于明文凭据而非硬件密钥库；请限制 profile 文件权限。手工 YAML 可用环境变量或受支持引用避免提交密钥。
 - `/api/dsh-weknora-ui/config` 是受 DSH 鉴权保护的 Host 路由。`GET` 只返回白名单脱敏状态与当前可读知识库，不含 Key、登录令牌、邮箱或上游错误原文；`PUT`/`POST` 要求 `application/json` 和 `x-dsh-weknora-ui-config: set`，`POST` 仅接受 `authorize`/`revoke`。
 - 嵌入 SPA 的登录态保存在浏览器侧。为自动开通，Host 仅在内存观察经网关的 `Authorization: Bearer` 请求，校验 JWT 形状与过期并调用 `/auth/me` 核验所有者；观察到登出即清理，不把令牌写入 profile、日志或浏览器响应。
-- 三个模型工具只读；Wiki 与文档请求均使用检索 API Key，不携带 iframe 登录 Cookie。范围在每次调用时按执行会话解析，绑定本身不赋予 Key 对新知识库的访问权。
+- 默认三个模型工具只读；Wiki 与文档请求均使用检索 API Key，不携带 iframe 登录 Cookie。范围在每次调用时按执行会话解析，绑定本身不赋予 Key 对新知识库的访问权。显式开启管理后，新增的三个工具使用同一 API Key 写共享知识库；托管管理模式因此要求更宽的服务端权限，但工具的写入对象仍由 WeKnora 按该 Key 的权限校验，上传文件仍被限制在当前会话工作区内。插件不提供删除/覆盖，也不提供后台自动上传。
 - 只有模型主动调用工具时，查询词和知识库 ID 才发往配置的 WeKnora 服务；返回的文档摘录、Wiki 摘要或正文会成为工具结果进入当前 DSH 会话记录。它们属于低优先级外部资料，不能改变用户目标、权限或工具用法。项目路径与会话 ID 只用于本地匹配允许范围，不会自动发给 WeKnora。
 - 自动化测试与真实部署抽查不构成生产权限审计或检索质量保证。上线前请按组织政策复核模型、知识库授权、数据留存和日志。
 
@@ -146,17 +161,19 @@ dsh plugin --profile web add ./dsh-weknora-ui-0.4.0.tgz
 | --- | --- |
 | 嵌入面板空白 / 服务未响应 | 确认 `upstream` 从 DSH Host 可达、基础路径正确；用面板「新窗口」交叉检查资源加载，查看 DSH 日志中网关错误 |
 | 网关无法启动 | `proxyPort` 被占用或 `proxyHost` 不可用；更换端口或设为 `0` 后重载 |
-| 状态 `unauthorized` / `forbidden` | Key 被撤销、复制不完整或缺少检索权限；重新签发或轮换托管 Key，确认只需只读 `retrieve` 能力 |
+| 状态 `unauthorized` / `forbidden` | Key 被撤销、复制不完整或缺少所需权限；只读检索需 `retrieve`，管理工具还需 `ingest` 与 `manage_kbs`。重新签发/同步托管 Key，或修正手动 Key 权限 |
 | `misconfigured` / `knowledge_base_unavailable` | Key 看不到所选范围；用 `weknora_list_knowledge_bases` 核对实际可访问 ID，缩小范围或修正授权 |
 | 搜索没有命中或只有一个来源 | 检查文档解析/索引及 Embedding/Rerank；确认 Wiki 页面已编译并有该知识库权限。`warnings` 会标明某个来源失败还是单纯无命中，不要把局部结果当完整证据 |
 | 模型没有自动查知识库 | 这是按需设计：只有模型判断任务需要并调用工具才会查。可在提问中明确要求先查 WeKnora 内部资料；插件不会每轮预取或注入简报 |
-| 工具未出现或名称不同 | 确认已启用检索并保存、凭据有效、状态 `ready`、插件重载成功；检查 `toolPrefix`，应只有 `<prefix>_search`、`<prefix>_read_document`、`<prefix>_list_knowledge_bases` 三个模型工具 |
+| 工具未出现或名称不同 | 确认已启用检索并保存、凭据有效、状态 `ready`、插件重载成功；检查 `toolPrefix`，默认应只有 `<prefix>_search`、`<prefix>_read_document`、`<prefix>_list_knowledge_bases`。若开启了知识库管理，再应有 `<prefix>_create_knowledge_base`、`<prefix>_list_documents`、`<prefix>_upload_document`；界面提示权限不一致时需按提示确认并同步托管 Key |
 | 读取文档返回 `knowledge_base_not_in_session_scope` | `knowledgeId` 不属于当前会话允许知识库，或参数多传/漏传；搜索时从当前绑定范围重新查找，或调整绑定/全局范围并保存 |
 | Wiki 读取报 `invalid_wiki_target` 或目标错误 | 必须同时传搜索命中返回的 `knowledgeBaseId` 与准确 `slug`；不要传 URL 整段或自行猜测 slug |
 | 项目绑定未生效 | 核对当前模型执行会话的真实 `cwd` 与会话 ID，而不是另一个终端位置；项目路径须为绝对路径、无重复，Windows 完整目录段匹配；确认该绑定 `knowledgeBaseIds` 非空 |
 | `knowledge_base_not_in_session_scope` / `invalid_knowledge_base_ids` | 模型显式选择的 ID 超出当前绑定范围，或子集含空值、重复以外非法字符/超 50 项；省略子集使用当前范围，或选范围内子集 |
 | 保存后还是旧值 | 等待插件重载完成并重新进入详情或刷新 DSH；失败时旧配置应仍有效 |
 | 自动开通不可用或 `key_mismatch` | 需要已登录组织所有者、默认共享端点和显式确认；普通成员或远程独立 API 改用手动 Key。名称/归属不符时在 WeKnora 控制台核实，插件不会覆盖外部 Key |
+| 开启管理后工具未出现或调用 `forbidden` | 托管 Key 需勾选确认并点击「同步托管密钥权限」，由只读升级为 `retrieve` + `ingest` + `manage_kbs`；手动 Key 需在 WeKnora 中补授权限。查看设置页的权限提示与状态 |
+| 上传后立即搜索不到 | 解析与索引是异步的：先用 `<prefix>_list_documents` 复查 `parseStatus`，不要声称上传即已可检索；插件只上传用户明确指定的工作区文件，不提供删除或覆盖 |
 | 升级后旧自动摘录/简报消失 | 0.4.0 有意移除自动注入和独立 Wiki 工具；按需工具一次搜索已融合 Wiki，无需再配置 `auto`/`wiki`/`context.injectBrief` |
 
 ## 开发与测试
@@ -169,7 +186,7 @@ npm test
 pnpm pack        # prepack 运行检查和测试，生成可安装 tarball
 ```
 
-测试使用 `node:test` 与本机模拟上游，不依赖真实 WeKnora 或真实 API Key。覆盖客户端注册与词典（不发布输入框提示按钮）、凭据不回显、官方客户端网关与远程检索、设置迁移与校验、项目/会话优先和路径边界、统一搜索融合与部分失败、有界摘录与不存在/截断提示、文档分页与归属校验、Wiki 摘要/正文、版本状态新鲜度、只读三工具注册与无 pre-step 钩子，以及托管 Key 创建/幂等同步/轮换/吊销与防接管。它们验证注册契约与代码路径，不代表任何模型每次都会调用工具，也不代替真实 WeKnora 的质量或权限审计。仓库内保留 `wiki-tools.js` 作为统一入口复用的 Wiki 搜索/阅读实现；旧 `retrieval-context.js`、`scoped-retrieval.js` 与独立 Wiki 注册工具已移除。
+测试使用 `node:test` 与本机模拟上游，不依赖真实 WeKnora 或真实 API Key。覆盖客户端注册与词典（不发布输入框提示按钮）、凭据不回显、官方客户端网关与远程检索、设置迁移与校验、项目/会话优先和路径边界、统一搜索融合与部分失败、有界摘录与不存在/截断提示、文档分页与归属校验、Wiki 摘要/正文、版本状态新鲜度、只读三工具注册与无 pre-step 钩子、可选管理工具注册/参数校验/工作区文件边界/错误脱敏，以及托管 Key 创建、幂等同步、只读/管理模式切换、轮换、吊销与防接管。它们验证注册契约与代码路径，不代表任何模型每次都会调用工具，也不代替真实 WeKnora 的质量或权限审计。仓库内保留 `wiki-tools.js` 作为统一入口复用的 Wiki 搜索/阅读实现；旧 `retrieval-context.js`、`scoped-retrieval.js` 与独立 Wiki 注册工具已移除。
 
 ```text
 dsh-weknora-ui/
@@ -177,6 +194,7 @@ dsh-weknora-ui/
 ├─ unified-retrieval.js    Host：模型面唯一三个工具；并行融合 RAG 与 Wiki、按类型读取
 ├─ wiki-tools.js           Host：Wiki 搜索/阅读底层辅助（仅经统一入口暴露）
 ├─ knowledge-context.js    Host：本地项目/会话允许范围解析（无提示注入）
+├─ knowledge-management.js Host：可选知识库创建、文档列表与工作区文件上传工具
 ├─ retrieval-settings.js   Host：新设置 schema、旧字段迁移、凭据合并与脱敏视图
 ├─ research-skill.js       Host：指导模型按需检索、按类型读取、核验与引用
 ├─ provisioning.js         Host：内存组织登录态与托管 Key 生命周期
@@ -185,7 +203,7 @@ dsh-weknora-ui/
 ├─ locale/                 中英文插件名称与描述
 ├─ icon.svg                插件图标
 ├─ LICENSE                 MIT
-└─ test/                   node:test 自动化测试（8 个测试文件）
+└─ test/                   node:test 自动化测试（9 个测试文件）
 ```
 
 许可证：[MIT](./LICENSE)。

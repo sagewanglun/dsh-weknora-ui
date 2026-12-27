@@ -213,3 +213,57 @@ test('the inline settings form validates frontend addresses before sending them'
     assert.ok(typeof EN[key] === 'string' && EN[key] !== '', `missing English config text for ${key}`)
   }
 })
+
+test('admin settings keep knowledge management opt-in, allowlisted and explicit in save payloads', () => {
+  const { module } = loadClient()
+  const {
+    normalizeAdminSnapshot, adminFormFromSettings, validateAdminForm,
+    buildAdminRequestPayload, CONFIG_SAVE_ERROR_KEYS, ZH, EN,
+  } = module.__test
+  const snapshot = normalizeAdminSnapshot({
+    ok: true,
+    settings: {
+      enabled: true, credentialSaved: true, managedCredential: true,
+      management: {
+        enabled: true,
+        managedCapabilities: ['retrieve', 'ingest', 'manage_kbs', 'full_access', 'ingest', 7],
+        needsAuthorization: true, needsDowngrade: false, apiKey: 'must-not-leak', keyId: '77',
+      },
+      managed: { name: 'Managed key', keyId: 'must-not-leak' },
+    },
+  })
+  assert.deepEqual(JSON.parse(JSON.stringify(snapshot.settings.management)), {
+    enabled: true, managedCapabilities: ['retrieve', 'ingest', 'manage_kbs'],
+    needsAuthorization: true, needsDowngrade: false,
+  })
+  assert.equal(JSON.stringify(snapshot).includes('must-not-leak'), false)
+  assert.equal(JSON.stringify(snapshot).includes('full_access'), false)
+
+  const form = adminFormFromSettings(snapshot.settings)
+  assert.equal(form.management, true)
+  assert.equal(adminFormFromSettings({ enabled: true }).management, false)
+  assert.equal(adminFormFromSettings({ enabled: true, management: { enabled: 'yes' } }).management, false)
+  assert.equal(validateAdminForm(form).ok, true)
+  assert.deepEqual(JSON.parse(JSON.stringify(validateAdminForm({ ...form, management: 'yes' }))), { ok: false, key: 'adminInvalidManagement' })
+  assert.equal(validateAdminForm({ ...form, management: undefined }).key, 'adminInvalidManagement')
+  assert.equal(buildAdminRequestPayload({ ...form, management: true }, { managedCredential: true }).retrieval.management.enabled, true)
+  assert.equal(buildAdminRequestPayload({ ...form, management: false }, { managedCredential: true }).retrieval.management.enabled, false)
+  assert.equal(buildAdminRequestPayload({ ...form, management: undefined }).retrieval.management.enabled, false)
+  assert.equal(CONFIG_SAVE_ERROR_KEYS.invalid_management, 'adminInvalidManagement')
+
+  for (const dictionary of [ZH, EN]) {
+    for (const key of [
+      'adminManagementLabel', 'adminManagementHint', 'adminManagementManualHint',
+      'adminManagementScopeRead', 'adminManagementScopeWrite', 'adminManagementSync',
+      'adminToolsManagementHint', 'adminConfirmManagement', 'adminInvalidManagement',
+    ]) assert.equal(typeof dictionary[key] === 'string' && dictionary[key].length > 0, true, key)
+  }
+  assert.match(ZH.adminManagementLabel, /默认关闭/)
+  assert.match(EN.adminManagementLabel, /off by default/)
+  assert.match(ZH.adminConfirmManagement, /ingest/)
+  assert.match(ZH.adminConfirmManagement, /manage_kbs/)
+  assert.match(EN.adminConfirmManagement, /ingest/)
+  assert.match(EN.adminConfirmManagement, /manage_kbs/)
+  assert.match(ZH.adminManagementScopeWrite, /全部知识库/)
+  assert.match(EN.adminManagementScopeWrite, /all knowledge bases/)
+})

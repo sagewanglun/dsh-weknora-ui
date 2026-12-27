@@ -4,15 +4,19 @@
  * The embedded WeKnora web application already authenticates with the user's
  * own login. The transparent gateway observes that Authorization header in
  * memory so this module can ask WeKnora who is signed in and, only after an
- * explicit action by that owner, mint a read-only API key for DSH. Neither the
- * login token nor the minted key is returned to the browser settings UI.
+ * explicit action by that owner, mint a read-only API key for DSH by default. Knowledge
+ * management is a separate opt-in grant; its key adds ingest/manage_kbs and
+ * cannot carry a knowledge-base allowlist. Neither the login token nor the
+ * minted key is returned to the browser settings UI.
  */
 import { randomUUID } from 'node:crypto'
 
 const TOKEN_SHAPE = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/
 const RETRIEVE = Object.freeze(['retrieve'])
+const MANAGEMENT = Object.freeze(['retrieve', 'ingest', 'manage_kbs'])
 const MAX_RESPONSE_CHARS = 2_000_000
 const KEY_NAME_PREFIX = 'DeepSeek Harness 只读检索'
+const MANAGEMENT_KEY_NAME_PREFIX = 'DeepSeek Harness 知识管理'
 
 export class ProvisionError extends Error {
   constructor(code, status = 0) {
@@ -221,9 +225,14 @@ function normalizeBaseIds(values) {
   return [...new Set(values.map((entry) => entry.trim()).filter(Boolean))]
 }
 
-export function managedKeyName(installationId) {
+export function managedKeyName(installationId, management = false) {
   if (typeof installationId !== 'string' || !/^[a-f0-9-]{36}$/i.test(installationId)) throw new ProvisionError('invalid_argument')
-  return `${KEY_NAME_PREFIX} · ${installationId.slice(0, 8)}`
+  if (typeof management !== 'boolean') throw new ProvisionError('invalid_argument')
+  return `${management ? MANAGEMENT_KEY_NAME_PREFIX : KEY_NAME_PREFIX} · ${installationId.slice(0, 8)}`
+}
+
+function ownedKeyNames(installationId) {
+  return [managedKeyName(installationId), managedKeyName(installationId, true)]
 }
 
 function keyRows(payload) {
@@ -237,21 +246,28 @@ function keyRows(payload) {
  */
 export async function ensureManagedRetrievalKey({
   upstream, token, tenantId, workspaceName = '', managed: previous, knowledgeBaseIds,
-  rotate = false, fetchImpl = fetch, timeoutMs = 8000, now = Date.now,
+  rotate = false, management = false, fetchImpl = fetch, timeoutMs = 8000, now = Date.now,
 } = {}) {
   const workspaceId = numericId(tenantId)
-  if (!workspaceId || typeof token !== 'string' || !token) throw new ProvisionError('invalid_argument')
-  const wantedBases = normalizeBaseIds(knowledgeBaseIds)
+  if (!workspaceId || typeof token !== 'string' || !token || typeof management !== 'boolean') {
+    throw new ProvisionError('invalid_argument')
+  }
+  // WeKnora only lets a key create knowledge bases when its allowlist is empty
+  // (all knowledge bases in this workspace). Read-only keys keep the narrower
+  // configured allowlist.
+  const wantedBases = management ? [] : normalizeBaseIds(knowledgeBaseIds)
+  const capabilities = management ? MANAGEMENT : RETRIEVE
   const prior = previous && typeof previous === 'object' && previous.version === 1
     && numericId(previous.workspaceId) === workspaceId && typeof previous.installationId === 'string'
     && /^[a-f0-9-]{36}$/i.test(previous.installationId) ? previous : undefined
   const installationId = prior?.installationId ?? randomUUID()
-  const name = managedKeyName(installationId)
+  const name = managedKeyName(installationId, management)
+  const ownedNames = ownedKeyNames(installationId)
   const collection = `tenants/${workspaceId}/api-keys`
   const rows = keyRows(await request(upstream, collection, { token, fetchImpl, timeoutMs }))
   const oldId = prior ? numericId(prior.keyId) : ''
   const old = oldId ? rows.find((row) => numericId(row.id) === oldId) : undefined
-  if (old && old.name !== name) {
+  if (old && !ownedNames.includes(old.name)) {
     // Never take over a key that was renamed outside this installation. The
     // user can resolve it in WeKnora and then retry provisioning explicitly.
     throw new ProvisionError('key_mismatch')
@@ -264,7 +280,7 @@ export async function ensureManagedRetrievalKey({
     workspaceName: text(workspaceName, 100),
     keyId,
     name,
-    capabilities: RETRIEVE,
+    capabilities,
     knowledgeBaseIds: Object.freeze(wantedBases),
     createdAt: typeof createdAt === 'string' && createdAt ? createdAt : stamp,
     updatedAt: stamp,
@@ -273,15 +289,17 @@ export async function ensureManagedRetrievalKey({
   if (old && !rotate) {
     await request(upstream, `${collection}/${encodeURIComponent(oldId)}`, {
       method: 'PUT', token, fetchImpl, timeoutMs,
-      body: { name, full_access: false, knowledge_base_ids: wantedBases, capabilities: [...RETRIEVE] },
+      body: { name, full_access: false, knowledge_base_ids: wantedBases, capabilities: [...capabilities] },
     })
     return Object.freeze({ action: 'updated', managed: metadata(oldId, prior.createdAt) })
   }
 
   // A confirmed bad key is revoked before replacement. Unexpected-but-same-name
   // leftovers can only come from an interrupted provision of this installation.
+  // Both names are owned here so a rotating upgrade/downgrade also removes the
+  // previous mode's key before replacing it with the new mode.
   for (const row of rows) {
-    if (row.name !== name) continue
+    if (!ownedNames.includes(row.name)) continue
     const id = numericId(row.id)
     if (old && id === oldId && !rotate) continue
     try {
@@ -292,7 +310,7 @@ export async function ensureManagedRetrievalKey({
   }
   const created = await request(upstream, collection, {
     method: 'POST', token, fetchImpl, timeoutMs,
-    body: { name, full_access: false, knowledge_base_ids: wantedBases, capabilities: [...RETRIEVE] },
+    body: { name, full_access: false, knowledge_base_ids: wantedBases, capabilities: [...capabilities] },
   })
   const data = created?.data
   const keyId = numericId(data?.id)
@@ -307,12 +325,12 @@ export async function revokeManagedRetrievalKey({ upstream, token, managed, fetc
   const keyId = numericId(managed?.keyId)
   if (workspaceId && keyId && typeof managed.installationId === 'string'
     && /^[a-f0-9-]{36}$/i.test(managed.installationId)) {
-    const name = managedKeyName(managed.installationId)
+    const ownedNames = ownedKeyNames(managed.installationId)
     const collection = `tenants/${workspaceId}/api-keys`
     const rows = keyRows(await request(upstream, collection, { token, fetchImpl, timeoutMs }))
     const row = rows.find((entry) => numericId(entry.id) === keyId)
     if (!row) return Object.freeze({ removed: false })
-    if (row.name !== name) throw new ProvisionError('key_mismatch')
+    if (!ownedNames.includes(row.name)) throw new ProvisionError('key_mismatch')
     try {
       await request(upstream, `${collection}/${encodeURIComponent(keyId)}`, { method: 'DELETE', token, fetchImpl, timeoutMs })
     } catch (error) {

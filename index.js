@@ -7,9 +7,10 @@
  * pass through unchanged apart from the framing headers.
  *
  * When `retrieval` is configured, the host also registers the official
- * read-only WeKnora retrieval tools with DSH so the conversation agent can
- * search and read the same knowledge bases. The credential stays on the host:
- * the config route exposes only a sanitized, live-probed status.
+ * WeKnora retrieval tools with DSH so the conversation agent can search and
+ * read the same knowledge bases. Explicitly enabled knowledge management adds
+ * three write tools. The credential stays on the host: the config route
+ * exposes only a sanitized, live-probed status.
  */
 import http from 'node:http'
 import https from 'node:https'
@@ -18,6 +19,7 @@ import {
   resolveConfig as resolveWeknoraConfig,
 } from '@wxg-prc-cpg/dsh-weknora'
 import { applyUnifiedTools } from './unified-retrieval.js'
+import { applyManagementTools } from './knowledge-management.js'
 import { registerResearchSkill, RESEARCH_SKILL_NAME } from './research-skill.js'
 import {
   createAuthSession,
@@ -25,7 +27,14 @@ import {
   revokeManagedRetrievalKey,
   provisioningErrorCode,
 } from './provisioning.js'
-import { normalizeRetrievalSettings, resolveKnowledgeOptions, retrievalSettingsView, SettingsError, UNIFIED_TOOLS } from './retrieval-settings.js'
+import {
+  MANAGEMENT_CAPABILITIES,
+  normalizeRetrievalSettings,
+  resolveKnowledgeOptions,
+  retrievalSettingsView,
+  SettingsError,
+  UNIFIED_TOOLS,
+} from './retrieval-settings.js'
 
 export const name = 'dsh-weknora-ui'
 export const inject = ['webServer', 'tools', 'configEditor']
@@ -110,6 +119,7 @@ function unusableRetrieval(status, reason, enabled) {
   return {
     enabled, configured: false, status, reason, tools: [], client: null, config: null, timeoutMs: 0,
     maxReadChars: 12000, scope: { projects: [], sessions: [] },
+    management: { requested: false, enabled: false, managedCredential: false, managedCapabilities: [], needsAuthorization: false, needsDowngrade: false },
   }
 }
 
@@ -129,6 +139,11 @@ export function createRetrievalRuntime(raw, gateway) {
     return unusableRetrieval('misconfigured', 'invalid_enabled', true)
   }
   if (raw.enabled === false) return unusableRetrieval('disabled', 'disabled_by_config', false)
+  if (raw.management !== undefined && (!isRecord(raw.management)
+    || (raw.management.enabled !== undefined && typeof raw.management.enabled !== 'boolean'))) {
+    return unusableRetrieval('misconfigured', 'invalid_management', true)
+  }
+  const managementRequested = raw.management?.enabled === true
 
   let apiKey
   let baseUrl
@@ -139,9 +154,10 @@ export function createRetrievalRuntime(raw, gateway) {
     return unusableRetrieval('misconfigured', 'invalid_credentials', true)
   }
   if (!apiKey) return unusableRetrieval('not_configured', 'missing_api_key', true)
-  // The model-facing surface is fixed: three read-only operations behind one
-  // on-demand search facade. Older profile rows may still contain per-tool
-  // switches; they are ignored here and removed on the next settings save.
+  // The model-facing retrieval surface is three read-only operations behind
+  // one on-demand search facade. Opt-in management tools are registered
+  // separately only when explicitly enabled. Older profile rows may still
+  // contain per-tool switches; they are ignored and removed on settings save.
   const tools = { ...UNIFIED_TOOLS }
   const officialInput = {
     baseUrl: baseUrl ?? gateway.upstream.origin,
@@ -172,6 +188,24 @@ export function createRetrievalRuntime(raw, gateway) {
   } catch {
     return unusableRetrieval('misconfigured', 'invalid_knowledge_options', true)
   }
+  // A managed credential's grant is recorded at provisioning time. If the
+  // requested mode differs, keep read-only retrieval available but withhold
+  // management tools until the owner explicitly re-authorizes the key. A
+  // manual key's capabilities cannot be inspected locally; WeKnora enforces
+  // them when a management tool is actually called.
+  const managedCredential = isRecord(raw.managed) && typeof raw.managed.keyId === 'string'
+  const managedCapabilities = managedCredential && Array.isArray(raw.managed.capabilities)
+    ? MANAGEMENT_CAPABILITIES.filter((capability) => raw.managed.capabilities.includes(capability))
+    : []
+  const managedHasManagement = MANAGEMENT_CAPABILITIES.every((capability) => managedCapabilities.includes(capability))
+  const management = {
+    requested: managementRequested,
+    enabled: managementRequested && (!managedCredential || managedHasManagement),
+    managedCredential,
+    managedCapabilities,
+    needsAuthorization: managedCredential && managementRequested && !managedHasManagement,
+    needsDowngrade: managedCredential && !managementRequested && managedHasManagement,
+  }
   return {
     enabled: true,
     configured: true,
@@ -185,6 +219,7 @@ export function createRetrievalRuntime(raw, gateway) {
     // injection or project-experience store in this connector.
     maxReadChars: knowledge.maxReadChars,
     scope: knowledge.scope,
+    management,
   }
 }
 
@@ -497,7 +532,13 @@ export function apply(ctx, config) {
     : undefined
   if (retrievalRuntime.configured) {
     retrievalRuntime.tools = applyUnifiedTools(ctx, retrievalRuntime)
+    if (retrievalRuntime.management?.enabled) {
+      retrievalRuntime.tools.push(...applyManagementTools(ctx, retrievalRuntime))
+    }
     ctx.logger?.info?.(`dsh-weknora-ui: unified on-demand knowledge enabled (${retrievalRuntime.tools.join(', ')})`)
+    if (retrievalRuntime.management?.requested && !retrievalRuntime.management.enabled) {
+      ctx.logger?.warn?.('dsh-weknora-ui: knowledge-base management requested but the managed key lacks permission; re-authorize to synchronize it')
+    }
     if (registerResearchSkill(ctx, retrievalRuntime)) {
       ctx.logger?.info?.(`dsh-weknora-ui: on-demand research guidance registered (${RESEARCH_SKILL_NAME})`)
     }
@@ -636,6 +677,7 @@ export function apply(ctx, config) {
                     managed: raw.managed,
                     knowledgeBaseIds: settings.knowledgeBaseIds,
                     rotate,
+                    management: settings.management.enabled === true,
                   })
                 } catch (error) {
                   const code = provisioningErrorCode(error)

@@ -172,6 +172,66 @@ test('managed provisioning reports upstream failures as stable codes without ref
   assert.equal(provisioningErrorCode(new Error('random failure')), 'unexpected')
 })
 
+test('managed provisioning upgrades, downgrades and rotates the same owned key for opt-in knowledge management', async () => {
+  const fake = fakeKeyCollection()
+  const created = await ensureManagedRetrievalKey({
+    upstream, token: 'owner-token', tenantId: '7', workspaceName: 'Acme', knowledgeBaseIds: ['kb-a'],
+    management: true, fetchImpl: fake.fetchImpl,
+  })
+  assert.equal(created.action, 'created')
+  assert.deepEqual(created.managed.capabilities, ['retrieve', 'ingest', 'manage_kbs'])
+  assert.deepEqual(created.managed.knowledgeBaseIds, [])
+  const managementName = managedKeyName(created.managed.installationId, true)
+  assert.match(managementName, /^DeepSeek Harness 知识管理 · [0-9a-f]{8}$/)
+  assert.deepEqual(fake.calls.at(-1).body, {
+    name: managementName, full_access: false, knowledge_base_ids: [],
+    capabilities: ['retrieve', 'ingest', 'manage_kbs'],
+  })
+  assert.equal(fake.calls.at(-1).headers.Authorization, 'Bearer owner-token')
+
+  const downgraded = await ensureManagedRetrievalKey({
+    upstream, token: 'owner-token', tenantId: '7', workspaceName: 'Acme', managed: created.managed,
+    knowledgeBaseIds: ['kb-a', 'kb-b'], management: false, fetchImpl: fake.fetchImpl,
+  })
+  assert.equal(downgraded.action, 'updated')
+  assert.equal('secret' in downgraded, false)
+  assert.equal(downgraded.managed.keyId, created.managed.keyId)
+  assert.equal(downgraded.managed.installationId, created.managed.installationId)
+  assert.deepEqual(downgraded.managed.capabilities, ['retrieve'])
+  assert.deepEqual(downgraded.managed.knowledgeBaseIds, ['kb-a', 'kb-b'])
+  const downgradeCall = fake.calls.at(-1)
+  assert.equal(downgradeCall.method, 'PUT')
+  assert.deepEqual(downgradeCall.body, {
+    name: managedKeyName(created.managed.installationId), full_access: false,
+    knowledge_base_ids: ['kb-a', 'kb-b'], capabilities: ['retrieve'],
+  })
+
+  const upgraded = await ensureManagedRetrievalKey({
+    upstream, token: 'owner-token', tenantId: '7', managed: downgraded.managed,
+    knowledgeBaseIds: ['kb-a'], management: true, fetchImpl: fake.fetchImpl,
+  })
+  assert.equal(upgraded.action, 'updated')
+  assert.equal(upgraded.managed.keyId, created.managed.keyId)
+  assert.equal(upgraded.managed.createdAt, created.managed.createdAt)
+  assert.deepEqual(upgraded.managed.capabilities, ['retrieve', 'ingest', 'manage_kbs'])
+  assert.deepEqual(upgraded.managed.knowledgeBaseIds, [])
+  assert.equal(fake.calls.at(-1).method, 'PUT')
+
+  const rotated = await ensureManagedRetrievalKey({
+    upstream, token: 'owner-token', tenantId: '7', managed: upgraded.managed,
+    knowledgeBaseIds: [], management: false, rotate: true, fetchImpl: fake.fetchImpl,
+  })
+  assert.equal(rotated.action, 'created')
+  assert.notEqual(rotated.secret, created.secret)
+  assert.deepEqual(fake.rows.map((row) => row.id), ['99', rotated.managed.keyId])
+  assert.deepEqual(rotated.managed.capabilities, ['retrieve'])
+
+  assert.deepEqual(await revokeManagedRetrievalKey({
+    upstream, token: 'owner-token', managed: rotated.managed, fetchImpl: fake.fetchImpl,
+  }), { removed: true })
+  assert.deepEqual(fake.rows.map((row) => row.id), ['99'])
+})
+
 function tokenFor(nowMs, offsetSeconds = 3600, tenantId = '7') {
   const header = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url')
   const payload = Buffer.from(JSON.stringify({ type: 'access', exp: Math.floor(nowMs / 1000) + offsetSeconds, tenant_id: Number(tenantId) })).toString('base64url')

@@ -42,6 +42,31 @@ test('research skill mentions only the unified tools actually registered', () =>
   assert.equal(buildResearchSkill(null), null)
 })
 
+test('research skill explains opt-in knowledge management without presenting writes as retrieval', () => {
+  const readOnly = buildResearchSkill(runtime())
+  assert.doesNotMatch(readOnly, /## 知识库管理/)
+  assert.doesNotMatch(readOnly, /weknora_create_knowledge_base|weknora_upload_document/)
+
+  const managementTools = ['weknora_create_knowledge_base', 'weknora_list_documents', 'weknora_upload_document']
+  const content = buildResearchSkill(runtime([
+    'weknora_search', 'weknora_read_document', 'weknora_list_knowledge_bases', ...managementTools,
+  ]))
+  assert.match(content, /## 知识库管理（仅在用户明确要求时）/)
+  for (const name of managementTools) assert.match(content, new RegExp(`\`${name}\``))
+  assert.match(content, /仅当用户明确要求创建知识库、查看文档解析状态或把指定工作区文件加入知识库时使用/)
+  assert.match(content, /不要自动创建知识库/)
+  assert.match(content, /只上传用户明确指定或同意的文件/)
+  assert.match(content, /解析是异步的/)
+  assert.match(content, /不要声称上传即已可检索/)
+  assert.match(content, /不要用管理工具保存项目经验、临时调试结论或用户偏好/)
+  assert.match(content, /管理工具不提供删除或覆盖操作/)
+
+  const partial = buildResearchSkill(runtime(['weknora_search', 'weknora_read_document', 'weknora_upload_document']))
+  assert.match(partial, /`weknora_upload_document`/)
+  assert.doesNotMatch(partial, /`weknora_create_knowledge_base`/)
+  assert.doesNotMatch(partial, /`weknora_list_documents`/)
+})
+
 test('research skill makes retrieval on demand and never promises automatic injection', () => {
   const content = buildResearchSkill(runtime())
   assert.match(content, /才检索/)
