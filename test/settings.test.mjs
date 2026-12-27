@@ -149,6 +149,38 @@ test('invalid values fail with stable codes and never echo a secret', () => {
   for (const key of ['auto', 'wiki', 'context']) assert.equal(key in defaults, false)
 })
 
+test('citation link base is optional, inherits on omission, can be cleared, and exposes only its effective origin', () => {
+  const linked = normalizeRetrievalSettings(draft({ linkBaseUrl: ' https://kb.example.test/weknora/ ' }))
+  assert.equal(linked.linkBaseUrl, 'https://kb.example.test/weknora')
+  assert.equal(normalizeRetrievalSettings(draft()).linkBaseUrl, undefined)
+  assert.equal(normalizeRetrievalSettings({ enabled: true }, linked).linkBaseUrl, linked.linkBaseUrl)
+  assert.equal('linkBaseUrl' in normalizeRetrievalSettings({ ...draft(), linkBaseUrl: '' }, linked), false)
+
+  for (const [value, code] of [
+    ['ftp://kb.example.test', 'invalid_link_base_url'],
+    ['https://user:secret@kb.example.test/weknora', 'link_base_url_credentials_forbidden'],
+    ['https://kb.example.test/weknora?q=1', 'invalid_link_base_url'],
+    ['https://kb.example.test/weknora#top', 'invalid_link_base_url'],
+    ['https://kb.example.test/\nother', 'invalid_link_base_url'],
+    ['https://kb.example.test/' + 'a'.repeat(2048), 'invalid_link_base_url'],
+    [42, 'invalid_link_base_url'],
+  ]) {
+    assert.throws(
+      () => normalizeRetrievalSettings({ ...draft(), linkBaseUrl: value }),
+      (error) => error instanceof SettingsError && error.code === code && !String(error.message).includes('secret'),
+    )
+  }
+
+  const view = retrievalSettingsView(linked, { config: linked, openBaseUrl: 'http://127.0.0.1:65530' }, 'http://127.0.0.1:62080')
+  assert.equal(view.linkBaseUrl, 'https://kb.example.test/weknora')
+  assert.equal(view.effectiveLinkBaseUrl, 'https://kb.example.test/weknora', 'an explicit public front end wins over the local gateway')
+  const defaults = retrievalSettingsView(draft(), { config: { tools: UNIFIED_TOOLS }, openBaseUrl: 'http://127.0.0.1:65531' }, 'http://127.0.0.1:62080')
+  assert.equal(defaults.linkBaseUrl, '', 'the default embedded gateway is not persisted as an administrator override')
+  assert.equal(defaults.effectiveLinkBaseUrl, 'http://127.0.0.1:65531')
+  const fallback = retrievalSettingsView({ enabled: false }, undefined, 'http://127.0.0.1:62080/')
+  assert.equal(fallback.effectiveLinkBaseUrl, 'http://127.0.0.1:62080')
+})
+
 test('management is persisted as an explicit opt-in and the view reports managed-key permission drift', () => {
   const enabled = normalizeRetrievalSettings({ ...draft(), management: { enabled: true } })
   assert.deepEqual(enabled.management, { enabled: true })

@@ -274,6 +274,54 @@ test('admin settings keep knowledge management opt-in, allowlisted and explicit 
   assert.match(EN.adminManagementScopeWrite, /all knowledge bases/)
 })
 
+test('citation link settings are sanitized, validated and always sent explicitly so they can be cleared', () => {
+  const { module } = loadClient()
+  const {
+    normalizeAdminSnapshot, adminFormFromSettings, validateAdminForm,
+    buildAdminRequestPayload, CONFIG_SAVE_ERROR_KEYS, ZH, EN,
+  } = module.__test
+  const snapshot = normalizeAdminSnapshot({
+    ok: true,
+    settings: {
+      linkBaseUrl: 'https://kb.example.test/weknora',
+      effectiveLinkBaseUrl: 'http://127.0.0.1:62080',
+      unexpected: 'must-not-leak',
+    },
+  })
+  assert.equal(snapshot.settings.linkBaseUrl, 'https://kb.example.test/weknora')
+  assert.equal(snapshot.settings.effectiveLinkBaseUrl, 'http://127.0.0.1:62080')
+  assert.equal(JSON.stringify(snapshot).includes('must-not-leak'), false)
+  const form = adminFormFromSettings(snapshot.settings)
+  assert.equal(form.linkBaseUrl, 'https://kb.example.test/weknora')
+  assert.equal(adminFormFromSettings({ enabled: true }).linkBaseUrl, '')
+  assert.equal(validateAdminForm(form).ok, true)
+  for (const valid of ['', 'http://127.0.0.1:62080', 'https://kb.example.test/weknora', 'https://kb.example.test/root/sub/']) {
+    assert.equal(validateAdminForm({ ...form, linkBaseUrl: valid }).ok, true, valid)
+  }
+  for (const invalid of [
+    'ftp://kb.example.test', 'javascript:alert(1)', 'https://user:password@kb.example.test',
+    'https://kb.example.test/?q=1', 'https://kb.example.test/#top', 'https://kb.example.test/\nnext',
+    'https://kb.example.test/' + 'a'.repeat(2048),
+  ]) {
+    assert.deepEqual(JSON.parse(JSON.stringify(validateAdminForm({ ...form, linkBaseUrl: invalid }))), {
+      ok: false, key: 'adminInvalidLinkBaseUrl',
+    })
+  }
+  assert.equal(buildAdminRequestPayload({ ...form, linkBaseUrl: '  https://kb.example.test/root/  ' }).retrieval.linkBaseUrl, 'https://kb.example.test/root/')
+  assert.equal(buildAdminRequestPayload({ ...form, linkBaseUrl: '' }).retrieval.linkBaseUrl, '')
+  assert.equal(CONFIG_SAVE_ERROR_KEYS.invalid_link_base_url, 'adminInvalidLinkBaseUrl')
+  assert.equal(CONFIG_SAVE_ERROR_KEYS.link_base_url_credentials_forbidden, 'adminInvalidLinkBaseUrl')
+  for (const dictionary of [ZH, EN]) {
+    for (const key of ['adminLinkBaseLabel', 'adminLinkBaseHint', 'adminLinkBaseEffective', 'adminInvalidLinkBaseUrl']) {
+      assert.equal(typeof dictionary[key] === 'string' && dictionary[key].length > 0, true, key)
+    }
+  }
+  assert.match(ZH.adminLinkBaseHint, /默认使用本插件的 WeKnora 工作台地址/)
+  assert.match(EN.adminLinkBaseHint, /Leave blank to use the workspace served by this plugin/)
+  assert.match(source, /htmlFor: 'dsh-weknora-config-linkbase'/)
+  assert.match(source, /retrieval\.linkBaseUrl = linkBaseUrl/)
+})
+
 test('settings navigation exposes four accessible tabs and maps validation errors to their field group', () => {
   const { module } = loadClient()
   const { adminErrorTab, ZH, EN } = module.__test
@@ -286,7 +334,7 @@ test('settings navigation exposes four accessible tabs and maps validation error
     assert.equal(adminErrorTab(key), 'scope', key)
   }
   for (const key of [
-    'adminInvalidNumber', 'adminInvalidInteger', 'adminInvalidBaseUrl', 'adminInvalidPrefix', 'adminInvalidId',
+    'adminInvalidNumber', 'adminInvalidInteger', 'adminInvalidBaseUrl', 'adminInvalidLinkBaseUrl', 'adminInvalidPrefix', 'adminInvalidId',
     'adminNeedDefaultEndpoint', 'configInvalidUrl', 'configInvalidCredentials', 'configInvalidQuery',
   ]) {
     assert.equal(adminErrorTab(key), 'advanced', key)

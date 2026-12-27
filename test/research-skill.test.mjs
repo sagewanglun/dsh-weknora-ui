@@ -44,9 +44,12 @@ test('research skill is on-demand guidance that puts live workspace evidence fir
   assert.match(content, /结论 → 引用 → 版本\/新鲜度 → 实时核验结果/)
   assert.match(content, /D1\.1/)
   assert.match(content, /显示“未知”时不要猜测/)
-  assert.match(content, /只有工具明确返回或已经实时验证的完整 `http\(s\):\/\/` URL 才能写成 Markdown 链接/)
-  assert.match(content, /不要自行发明 `weknora:\/\/` 等 URI scheme/)
-  assert.match(content, /点击引用不是引用有效的必要条件/)
+  assert.match(content, /工具为可定位的来源返回 `openUrl`/)
+  assert.match(content, /优先使用返回的 `openUrl` 写成 Markdown 链接/)
+  assert.match(content, /只能使用工具实际返回的完整 `openUrl`/)
+  assert.match(content, /不要.*自行拼接、改写或猜测网页地址/)
+  assert.match(content, /不要发明 `weknora:\/\/` 等 URI scheme/)
+  assert.match(content, /工具没有返回 `openUrl` 时.*退回可复制的纯文本引用/s)
 })
 
 test('research skill turns returned facets and scope errors into optional recovery moves', () => {

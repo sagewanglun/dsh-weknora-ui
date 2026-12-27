@@ -12,6 +12,7 @@
  * part of the persisted schema anymore.
  */
 import path from 'node:path'
+import { normalizeLinkBaseUrl } from './source-links.js'
 
 const LIMITS = Object.freeze({
   maxResults: [1, 20],
@@ -63,6 +64,21 @@ function validatedBase(value) {
   url.pathname = url.pathname.replace(/\/+$/, '')
   if (!/\/api\/v\d+$/.test(url.pathname)) url.pathname = `${url.pathname}/api/v1`
   return url.toString().replace(/\/$/, '')
+}
+
+function validatedLinkBase(value) {
+  if (value === undefined || value === null || value === '') return undefined
+  if (typeof value !== 'string' || !value.trim() || value.length > 2048 || /[\u0000-\u001F\u007F]/.test(value)) {
+    fail('invalid_link_base_url')
+  }
+  let url
+  try { url = new URL(value.trim()) } catch { fail('invalid_link_base_url') }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') fail('invalid_link_base_url')
+  if (url.username || url.password) fail('link_base_url_credentials_forbidden')
+  if (url.search || url.hash) fail('invalid_link_base_url')
+  const normalized = normalizeLinkBaseUrl(value)
+  if (!normalized) fail('invalid_link_base_url')
+  return normalized
 }
 
 function validatedKey(value) {
@@ -168,6 +184,8 @@ export function normalizeRetrievalSettings(input, existing = {}) {
   }
   const baseInput = input.baseUrl === undefined ? existing.baseUrl : input.baseUrl
   const baseUrl = validatedBase(baseInput)
+  const linkInput = input.linkBaseUrl === undefined ? existing.linkBaseUrl : input.linkBaseUrl
+  const linkBaseUrl = validatedLinkBase(linkInput)
 
   const idsInput = input.knowledgeBaseIds === undefined ? existing.knowledgeBaseIds ?? [] : input.knowledgeBaseIds
   const knowledgeBaseIds = knowledgeIds(idsInput, 'invalid_scope')
@@ -215,6 +233,7 @@ export function normalizeRetrievalSettings(input, existing = {}) {
     ...(apiKey ? { apiKey } : {}),
     ...(managed ? { managed } : {}),
     ...(baseUrl ? { baseUrl } : {}),
+    ...(linkBaseUrl ? { linkBaseUrl } : {}),
     tools: { ...UNIFIED_TOOLS },
     knowledgeBaseIds,
     maxResults,
@@ -257,6 +276,7 @@ export function retrievalSettingsView(raw, runtime, gatewayOrigin) {
   return {
     enabled: source.enabled === true,
     baseUrl: typeof source.baseUrl === 'string' ? source.baseUrl : '',
+    linkBaseUrl: cfg?.linkBaseUrl || (typeof source.linkBaseUrl === 'string' ? source.linkBaseUrl : ''),
     credentialSaved: typeof source.apiKey === 'string' && source.apiKey.length > 0,
     managedCredential: managed,
     managed: managed ? {
@@ -295,6 +315,7 @@ export function retrievalSettingsView(raw, runtime, gatewayOrigin) {
       })),
     },
     effectiveBaseUrl: cfg?.baseUrl || (typeof source.baseUrl === 'string' && source.baseUrl) || fallbackBaseUrl,
+    effectiveLinkBaseUrl: cfg?.linkBaseUrl || runtime?.openBaseUrl || normalizeLinkBaseUrl(gatewayOrigin) || '',
   }
 }
 

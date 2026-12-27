@@ -19,6 +19,7 @@ import {
   resolveConfig as resolveWeknoraConfig,
 } from '@wxg-prc-cpg/dsh-weknora'
 import { applyUnifiedTools } from './unified-retrieval.js'
+import { gatewayLinkBaseUrl } from './source-links.js'
 import { applyManagementTools } from './knowledge-management.js'
 import { applyWorkspaceControlTools } from './workspace-control.js'
 import { registerResearchSkill, RESEARCH_SKILL_NAME } from './research-skill.js'
@@ -587,6 +588,10 @@ export function apply(ctx, config) {
   const ready = gateway.listen().then(
     (value) => {
       address = value
+      // Tools may run only after the gateway is ready to serve the embedded
+      // workspace. Expose its browser-usable loopback origin as the default
+      // citation target; an explicit retrieval.linkBaseUrl takes precedence.
+      retrievalRuntime.openBaseUrl = gatewayLinkBaseUrl(value.host, value.port)
       ctx.logger?.info?.(`dsh-weknora-ui: ${resolved.upstream.origin} is available at http://${value.host}:${value.port}`)
       return value
     },

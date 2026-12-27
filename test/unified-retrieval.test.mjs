@@ -708,6 +708,55 @@ test('Wiki read is scoped, follows the configured cap, and exposes draft/stale e
   assert.equal(calls.wiki.length, 4, 'foreign and locally invalid targets never reach the transport')
 })
 
+test('search exposes verified gateway links on evidence cards and Wiki articles, with an explicit public front end taking precedence', async () => {
+  const { runtime } = fixture({ openBaseUrl: 'http://127.0.0.1:62080' })
+  const search = tools(createUnifiedTools(runtime)).weknora_search
+  const result = await search.execute({ query: '发布' }, exec)
+  const documentLink = 'http://127.0.0.1:62080/platform/knowledge-bases/kb-a?knowledge_id=doc-1'
+  assert.equal(result.evidence[0].openUrl, documentLink)
+  assert.equal(result.evidence[0].passages[0].openUrl, documentLink)
+  assert.equal(result.evidence[1].openUrl, 'http://127.0.0.1:62080/platform/knowledge-bases/kb-a?knowledge_id=doc-2')
+  assert.equal(result.wiki[0].openUrl, 'http://127.0.0.1:62080/platform/knowledge-bases/kb-a?tab=wiki&slug=concept%2Frelease')
+  assert.equal(new URL(result.wiki[1].openUrl).searchParams.get('slug'), 'concept/release-2')
+  assert.match(result.rendered, /原文链接：\[打开原文档\]\(http:\/\/127\.0\.0\.1:62080\/platform\/knowledge-bases\/kb-a\?knowledge_id=doc-1\)/)
+  assert.match(result.rendered, /页面链接：\[打开 Wiki 页面\]\(http:\/\/127\.0\.0\.1:62080\/platform\/knowledge-bases\/kb-a\?tab=wiki&slug=concept%2Frelease\)/)
+  assert.match(result.rendered, /只能使用工具返回的完整链接，不要自行拼接/)
+
+  runtime.config.linkBaseUrl = 'https://kb.example.test/weknora'
+  const publicResult = await search.execute({ query: '发布' }, exec)
+  assert.match(publicResult.evidence[0].openUrl, /^https:\/\/kb\.example\.test\/weknora\/platform\/knowledge-bases\/kb-a\?knowledge_id=doc-1$/)
+  assert.match(publicResult.wiki[0].openUrl, /^https:\/\/kb\.example\.test\/weknora\/platform\/knowledge-bases\/kb-a\?tab=wiki&slug=concept%2Frelease$/)
+
+  const noBase = fixture()
+  const plain = await tools(createUnifiedTools(noBase.runtime)).weknora_search.execute({ query: '发布' }, exec)
+  assert.equal('openUrl' in plain.evidence[0], false)
+  assert.equal(plain.rendered.includes('原文链接：'), false)
+  assert.equal(plain.rendered.includes('引用时可使用来源的 openUrl'), false)
+})
+
+test('document and Wiki reads return the same trusted clickable link for the original page', async () => {
+  const { runtime } = fixture({ openBaseUrl: 'http://127.0.0.1:62080' })
+  const read = tools(createUnifiedTools(runtime)).weknora_read_document
+  const doc = await read.execute({ knowledgeId: 'doc-1', page: 1, pageSize: 1 }, exec)
+  const docLink = 'http://127.0.0.1:62080/platform/knowledge-bases/kb-a?knowledge_id=doc-1'
+  assert.equal(doc.openUrl, docLink)
+  assert.equal(doc.citation.openUrl, docLink)
+  assert.match(doc.rendered, /原文链接：\[打开原文档\]\(http:\/\/127\.0\.0\.1:62080\/platform\/knowledge-bases\/kb-a\?knowledge_id=doc-1\)/)
+
+  runtime.openBaseUrl = 'https://kb.example.test/root'
+  const wiki = await read.execute({ knowledgeBaseId: 'kb-a', slug: 'concept/release' }, exec)
+  const wikiLink = 'https://kb.example.test/root/platform/knowledge-bases/kb-a?tab=wiki&slug=concept%2Frelease'
+  assert.equal(wiki.openUrl, wikiLink)
+  assert.equal(wiki.citation.openUrl, wikiLink)
+  assert.match(wiki.rendered, /页面链接：\[打开 Wiki 页面\]\(https:\/\/kb\.example\.test\/root\/platform\/knowledge-bases\/kb-a\?tab=wiki&slug=concept%2Frelease\)/)
+
+  runtime.openBaseUrl = undefined
+  const plain = await read.execute({ knowledgeId: 'doc-1', page: 1, pageSize: 1 }, exec)
+  assert.equal('openUrl' in plain, false)
+  assert.equal('openUrl' in plain.citation, false)
+  assert.equal(plain.rendered.includes('原文链接：'), false)
+})
+
 test('registration exposes exactly the three unified tools and no automatic hook', () => {
   const { runtime } = fixture()
   const names = []

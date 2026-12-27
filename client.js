@@ -119,6 +119,10 @@ window.__ModuleLoader__.load({
       adminClear: '保存时清除已保存的手动 API Key',
       adminBaseLabel: 'WeKnora 检索服务地址（可选）',
       adminBaseHint: '留空时使用默认服务地址。填写时须为不含账号、查询参数或片段的 API 基地址；缺少 /api/v1 会自动补全。',
+      adminLinkBaseLabel: '引用链接的 WeKnora 前端地址（可选）',
+      adminLinkBaseHint: '用于生成“打开原文档 / 打开 Wiki 页面”的可点击链接。留空时默认使用本插件的 WeKnora 工作台地址；如需从其他设备访问，可填写已登录的公开前端地址（可含部署子路径）。不要填写 /api/v1，不要包含账号、查询参数或片段。',
+      adminLinkBaseEffective: '当前引用链接前缀：{url}',
+      adminInvalidLinkBaseUrl: '引用链接地址必须是不含账号、查询参数或片段的 http:// 或 https:// 前端地址（最多 2048 个字符）。',
       adminKbLabel: '允许检索的知识库范围',
       adminKbHint: '只会向模型暴露所选知识库的检索结果。未登录时可保存手动 Key，然后在知识库页面登录以刷新列表。',
       adminKbLoading: '正在等待登录后的知识库列表；留空表示允许访问凭据可见的全部知识库。',
@@ -391,6 +395,10 @@ window.__ModuleLoader__.load({
       adminClear: 'Clear the saved manual API key when saving',
       adminBaseLabel: 'WeKnora retrieval service URL (optional)',
       adminBaseHint: 'Leave blank to use the default service. A custom address must be an API base without user info, query, or fragment; /api/v1 is appended when missing.',
+      adminLinkBaseLabel: 'WeKnora front-end URL for citation links (optional)',
+      adminLinkBaseHint: 'Used to generate clickable Open original document / Open Wiki page links. Leave blank to use the workspace served by this plugin; for access from other devices, enter the signed-in public front end (it may include a deployment subpath). Do not append /api/v1 or include user info, query parameters, or a fragment.',
+      adminLinkBaseEffective: 'Current citation link prefix: {url}',
+      adminInvalidLinkBaseUrl: 'The citation link URL must be an http:// or https:// front-end address without user info, query, or fragment (at most 2048 characters).',
       adminKbLabel: 'Knowledge bases this configuration may search',
       adminKbHint: 'The model can only see results from the selected knowledge bases. Sign in on the Knowledge page to refresh this list; a manual key can be saved before signing in.',
       adminKbLoading: 'Waiting for the signed-in knowledge base list. Leaving this empty allows all knowledge bases visible to the credential.',
@@ -690,6 +698,8 @@ window.__ModuleLoader__.load({
       managed_revoke_required: 'adminInvalidManualManaged',
       invalid_base_url: 'adminInvalidBaseUrl',
       base_url_credentials_forbidden: 'adminInvalidBaseUrl',
+      invalid_link_base_url: 'adminInvalidLinkBaseUrl',
+      link_base_url_credentials_forbidden: 'adminInvalidLinkBaseUrl',
       invalid_scope: 'adminInvalidScope',
       invalid_max_results: 'adminInvalidInteger',
       invalid_max_chunk_chars: 'adminInvalidInteger',
@@ -747,6 +757,8 @@ window.__ModuleLoader__.load({
       const settings = {
         enabled: raw.enabled === true,
         baseUrl: safeString(raw.baseUrl, 2048),
+        linkBaseUrl: safeString(raw.linkBaseUrl, 2048),
+        effectiveLinkBaseUrl: safeString(raw.effectiveLinkBaseUrl, 2048),
         credentialSaved: raw.credentialSaved === true,
         managedCredential: raw.managedCredential === true,
         managed: rawManaged ? {
@@ -851,6 +863,7 @@ window.__ModuleLoader__.load({
       return {
         enabled: value.enabled === true,
         baseUrl: typeof value.baseUrl === 'string' ? value.baseUrl : '',
+        linkBaseUrl: typeof value.linkBaseUrl === 'string' ? value.linkBaseUrl : '',
         apiKey: '',
         clearCredential: false,
         knowledgeBaseIds: Array.isArray(value.knowledgeBaseIds) ? [...value.knowledgeBaseIds] : [],
@@ -897,6 +910,14 @@ window.__ModuleLoader__.load({
         try { parsed = new URL(base) } catch { return { ok: false, key: 'adminInvalidBaseUrl' } }
         if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return { ok: false, key: 'adminInvalidBaseUrl' }
         if (parsed.username || parsed.password || parsed.search || parsed.hash) return { ok: false, key: 'adminInvalidBaseUrl' }
+      }
+      const linkBase = String(form.linkBaseUrl || '').trim()
+      if (linkBase !== '') {
+        if (linkBase.length > 2048 || /[\u0000-\u001F\u007F]/.test(linkBase)) return { ok: false, key: 'adminInvalidLinkBaseUrl' }
+        let parsed
+        try { parsed = new URL(linkBase) } catch { return { ok: false, key: 'adminInvalidLinkBaseUrl' } }
+        if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return { ok: false, key: 'adminInvalidLinkBaseUrl' }
+        if (parsed.username || parsed.password || parsed.search || parsed.hash) return { ok: false, key: 'adminInvalidLinkBaseUrl' }
       }
       if (!Array.isArray(form.knowledgeBaseIds) || form.knowledgeBaseIds.length > 500) return { ok: false, key: 'adminInvalidScope' }
       if (form.knowledgeBaseIds.some((id) => typeof id !== 'string' || id.trim() === '' || id.length > 128 || /[\u0000-\u001F\u007F]/.test(id))) {
@@ -959,6 +980,7 @@ window.__ModuleLoader__.load({
       const managed = options.managedCredential === true
       const key = managed ? '' : String(form.apiKey || '').trim()
       const baseUrl = String(form.baseUrl || '').trim()
+      const linkBaseUrl = String(form.linkBaseUrl || '').trim()
       const id = (value) => String(value ?? '').trim()
       const scope = record(form.scope) ? form.scope : {}
       const ids = (values) => [...new Set((Array.isArray(values) ? values : []).map(id).filter(Boolean))].slice(0, 500)
@@ -988,6 +1010,9 @@ window.__ModuleLoader__.load({
       if (key !== '') retrieval.apiKey = key
       else if (!managed && form.clearCredential === true) retrieval.clearCredential = true
       if (baseUrl !== '') retrieval.baseUrl = baseUrl
+      // Always send this field: an explicit empty string restores the default
+      // embedded workspace; omission would preserve the previous override.
+      retrieval.linkBaseUrl = linkBaseUrl
       const tenantId = id(form.tenantId)
       if (tenantId !== '') retrieval.tenantId = tenantId
       if (options.includeUpstream === true) {
@@ -1006,7 +1031,7 @@ window.__ModuleLoader__.load({
       if (key === 'adminInvalidApiKey' || key === 'adminInvalidManualManaged') return 'connection'
       if (['adminInvalidManagement', 'adminInvalidControl', 'adminInvalidNoTool', 'adminInvalidManagedAsk', 'adminNeedEnable'].includes(key)) return 'capabilities'
       if (['adminInvalidKb', 'adminInvalidScope', 'adminInvalidProject', 'adminInvalidSession'].includes(key)) return 'scope'
-      if (['adminInvalidNumber', 'adminInvalidInteger', 'adminInvalidBaseUrl', 'adminInvalidPrefix', 'adminInvalidId',
+      if (['adminInvalidNumber', 'adminInvalidInteger', 'adminInvalidBaseUrl', 'adminInvalidLinkBaseUrl', 'adminInvalidPrefix', 'adminInvalidId',
         'adminNeedDefaultEndpoint', 'configInvalidUrl', 'configInvalidCredentials', 'configInvalidQuery'].includes(key)) return 'advanced'
       return null
     }
@@ -2825,6 +2850,21 @@ window.__ModuleLoader__.load({
             settings.effectiveBaseUrl
               ? h('p', { className: 'dsh-weknora-effective-url' },
                   t('adminBaseEffective').replace('{url}', () => settings.effectiveBaseUrl))
+              : null)),
+        h('div', { className: 'dsh-weknora-subsection' },
+          h('h5', { className: 'dsh-weknora-subsection-title' }, t('adminLinkBaseLabel')),
+          h('div', { className: 'dsh-weknora-config-field' },
+            h('label', { className: 'dsh-weknora-config-label', htmlFor: 'dsh-weknora-config-linkbase' }, t('adminLinkBaseLabel')),
+            h('input', {
+              id: 'dsh-weknora-config-linkbase', type: 'text', inputMode: 'url', className: 'dsh-weknora-config-input',
+              value: form.linkBaseUrl, disabled: locked, placeholder: settings.effectiveLinkBaseUrl || 'http://127.0.0.1:62080',
+              spellCheck: false, autoComplete: 'off',
+              onChange: (event) => update({ linkBaseUrl: event?.target?.value ?? '' }),
+            }),
+            h('p', { className: 'dsh-weknora-config-hint' }, t('adminLinkBaseHint')),
+            settings.effectiveLinkBaseUrl
+              ? h('p', { className: 'dsh-weknora-effective-url' },
+                  t('adminLinkBaseEffective').replace('{url}', () => settings.effectiveLinkBaseUrl))
               : null)),
         h('div', { className: 'dsh-weknora-subsection' },
           h('h5', { className: 'dsh-weknora-subsection-title' }, t('adminAdvancedLimitsTitle')),
