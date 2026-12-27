@@ -46,6 +46,25 @@ test('research skill is on-demand guidance that puts live workspace evidence fir
   assert.match(content, /显示“未知”时不要猜测/)
 })
 
+test('research skill turns returned facets and scope errors into optional recovery moves', () => {
+  const content = buildResearchSkill(runtime())
+  assert.match(content, /查看结构化 `facets` 再决定是否追加检索/)
+  assert.match(content, /分面只统计本次返回的候选，不是知识库总量/)
+  assert.match(content, /可采纳 `narrow_scope` 的完整参数/)
+  assert.match(content, /可采纳 `exact_search` 的 exact 参数/)
+  assert.match(content, /可采纳 `broaden_scope` 去掉 knowledgeBaseIds/)
+  assert.match(content, /可选下一步，不是必须逐一执行/)
+  assert.match(content, /knowledge_base_not_in_session_scope/)
+  assert.match(content, /invalid_knowledge_base_ids/)
+  assert.match(content, /no_knowledge_base_in_scope/)
+  assert.match(content, /不要原样重复越界请求/)
+  assert.match(content, /`weknora_list_knowledge_bases` 选择 id/)
+
+  const withoutList = buildResearchSkill(runtime(['weknora_search', 'weknora_read_document']))
+  assert.match(withoutList, /从 `知识库列表` 选择 id/)
+  assert.doesNotMatch(withoutList, /weknora_list_knowledge_bases/)
+})
+
 test('research skill mentions only the unified tools actually registered', () => {
   const narrowed = buildResearchSkill(runtime(['weknora_search', 'weknora_read_document']))
   assert.match(narrowed, /`weknora_search`/)

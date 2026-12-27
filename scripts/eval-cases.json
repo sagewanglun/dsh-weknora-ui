@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "description": "Read-only golden questions over the scoped WeKnora knowledge bases. Criteria describe acceptable evidence, not a required wording or ranking. Update this suite when the knowledge base or its ground truth changes.",
+  "cases": [
+    {
+      "name": "团队工作理念",
+      "query": "团队有哪些工作理念？",
+      "followUpRead": true,
+      "expect": { "outcome": "found", "source": "wiki", "minWiki": 1, "titleIncludesAny": ["工作理念", "六条"], "requireNextActions": true }
+    },
+    {
+      "name": "文档先行与异步默认",
+      "query": "文档先行、异步默认是什么工作原则？",
+      "expect": { "outcome": "found", "source": "wiki", "minWiki": 1, "titleIncludesAny": ["文档先行", "异步默认"], "requireNextActions": true }
+    },
+    {
+      "name": "团队周会",
+      "query": "团队周会一般怎么开展？",
+      "expect": { "outcome": "found", "source": "wiki", "minWiki": 1, "titleIncludesAny": ["周会"], "requireNextActions": true }
+    },
+    {
+      "name": "会议结论",
+      "query": "会议结论应该包含哪些内容？",
+      "expect": { "outcome": "found", "source": "wiki", "minWiki": 1, "titleIncludesAny": ["会议结论", "总结"], "requireNextActions": true }
+    },
+    {
+      "name": "导师职责",
+      "query": "新人入职后的导师（Buddy / Mentor）负责什么？",
+      "expect": { "outcome": "found", "source": "wiki", "minWiki": 1, "titleIncludesAny": ["导师", "Buddy", "Mentor"], "requireNextActions": true }
+    },
+    {
+      "name": "安全合规与反馈",
+      "query": "团队的安全合规与反馈理念是什么？",
+      "expect": { "outcome": "found", "source": "wiki", "minWiki": 1, "titleIncludesAny": ["安全合规", "反馈"], "requireNextActions": true }
+    },
+    {
+      "name": "封闭小组",
+      "query": "什么是封闭小组，它如何提升协作效率？",
+      "expect": { "outcome": "found", "source": "wiki", "minWiki": 1, "titleIncludesAny": ["封闭小组", "协作"], "requireNextActions": true }
+    },
+    {
+      "name": "风险同步与改进",
+      "query": "周会里怎么做风险同步和总结改进？",
+      "expect": { "outcome": "found", "minWiki": 1, "titleIncludesAny": ["风险同步", "总结与改进", "周会"], "requireNextActions": true }
+    }
+  ]
+}

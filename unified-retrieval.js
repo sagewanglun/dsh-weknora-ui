@@ -9,10 +9,12 @@ import { resolveToolScope } from './knowledge-context.js'
 import { mergeWikiBatches, planWikiQueries } from './retrieval-query.js'
 import {
   applyDocumentMetadata,
+  buildRetrievalFacets,
   clipText,
   formatLocator,
   freshnessOf,
   groupDocumentPassages,
+  isIdentifierLikeQuery,
   normalizeSourceLocators,
 } from './retrieval-evidence.js'
 
@@ -163,6 +165,7 @@ export function createUnifiedTools(runtime) {
   const prefix = config.toolPrefix
   const searchName = `${prefix}_search`
   const readName = `${prefix}_read_document`
+  const listName = `${prefix}_list_knowledge_bases`
   const defaultLimit = Math.max(1, Math.min(20, config.maxResults ?? 8))
   const maxWikiChars = Math.max(500, Math.min(30000, runtime.maxReadChars ?? 12000))
   const metadataCache = new Map()
@@ -229,6 +232,15 @@ export function createUnifiedTools(runtime) {
   const ragRead = official.find((item) => item.name === `${prefix}_read_document`)
   if (!ragRead) throw new Error('unified_tools_unavailable')
 
+  function scopedError(code) {
+    const hints = {
+      invalid_knowledge_base_ids: `knowledgeBaseIds must be a non-empty array of at most 50 valid knowledge-base ids. Omit it to search the entire active scope, or call ${listName} to choose an available id.`,
+      no_knowledge_base_in_scope: 'no knowledge base is available to this session. Check the WeKnora session/project binding in DSH plugin settings; guessing ids will not help.',
+      knowledge_base_not_in_session_scope: `one or more requested sources are outside this session's active scope and were not read. Retry without knowledgeBaseIds to use the full scope, or choose an id returned by ${listName}. Do not guess other ids.`,
+    }
+    return new Error(`${code}: ${hints[code] || 'Use the currently bound scope or call the list tool.'}`)
+  }
+
   async function allowedIds(exec) {
     const agentId = typeof exec?.agent?.id === 'string' ? exec.agent.id : undefined
     const scope = resolveToolScope(runtime, agentId)
@@ -237,20 +249,20 @@ export function createUnifiedTools(runtime) {
       const bases = await runtime.client.listKnowledgeBases(exec?.signal)
       ids = unique(bases.map((base) => base?.id).filter((id) => typeof id === 'string' && id))
     }
-    if (ids.length === 0) throw new Error('no_knowledge_base_in_scope')
+    if (ids.length === 0) throw scopedError('no_knowledge_base_in_scope')
     return ids
   }
 
   function requestedAllowed(args, allowed) {
     if (args.knowledgeBaseIds === undefined) return [...allowed]
     if (!Array.isArray(args.knowledgeBaseIds) || args.knowledgeBaseIds.length === 0 || args.knowledgeBaseIds.length > 50) {
-      throw new Error('invalid_knowledge_base_ids')
+      throw scopedError('invalid_knowledge_base_ids')
     }
     const requested = unique(args.knowledgeBaseIds)
     if (requested.some((id) => typeof id !== 'string' || !id || id.length > 128 || CONTROL.test(id))) {
-      throw new Error('invalid_knowledge_base_ids')
+      throw scopedError('invalid_knowledge_base_ids')
     }
-    if (requested.some((id) => !allowed.includes(id))) throw new Error('knowledge_base_not_in_session_scope')
+    if (requested.some((id) => !allowed.includes(id))) throw scopedError('knowledge_base_not_in_session_scope')
     return requested
   }
 
@@ -336,7 +348,7 @@ export function createUnifiedTools(runtime) {
 
   const search = {
     name: searchName,
-    description: `Use on demand when a task depends on organization-specific knowledge. Searches both WeKnora enterprise documents and compiled project Wiki pages, returning document-grouped evidence cards (D1.1, D1.2...), source positions, freshness when available, and Wiki citations. The default hybrid mode combines semantic and keyword retrieval. For exact identifiers, error codes, config keys, or filenames, set retrieval="exact" (keyword-only, rerank disabled). The lexical Wiki side works best with short, distinctive terms: include a few key domain terms alongside a natural-language question, or make a narrower follow-up search with those terms if a long question only returns documents. It does not call an LLM or inject context into the conversation. Search first, then use ${readName} to read a full document or Wiki page when needed.`,
+    description: `Use on demand when a task depends on organization-specific knowledge. Searches both WeKnora enterprise documents and compiled project Wiki pages, returning document-grouped evidence cards (D1.1, D1.2...), source positions, freshness when available, Wiki citations, and result facets by knowledge base and freshness. The default hybrid mode combines semantic and keyword retrieval. For exact identifiers, error codes, config keys, or filenames, set retrieval="exact" (keyword-only, rerank disabled). Actionable nextActions may suggest reading, narrowing knowledgeBaseIds, broadening a zero-hit subset, or retrying with exact mode. The lexical Wiki side works best with short, distinctive terms: include a few key domain terms alongside a natural-language question, or make a narrower follow-up search with those terms if a long question only returns documents. It does not call an LLM or inject context into the conversation. Search first, then use ${readName} to read a full document or Wiki page when needed.`,
     timeoutMs: config.requestTimeoutMs,
     isConcurrencySafe: () => true,
     parameters: {
@@ -436,6 +448,7 @@ export function createUnifiedTools(runtime) {
       const sourceFailed = documentsStatus === 'failed' || wikiStatus === 'failed'
       const partial = sourceFailed || wikiStatus === 'partial'
       const outcome = partial ? 'partial' : documents.length + articles.length > 0 ? 'found' : 'empty'
+      const facets = buildRetrievalFacets({ cards: evidence, articles })
       const nextActions = [
         ...evidence.filter((item) => item.readAction).slice(0, 3).map((item) => ({
           action: 'read', tool: item.readAction.tool, arguments: item.readAction.arguments,
@@ -446,6 +459,38 @@ export function createUnifiedTools(runtime) {
           reason: '读取版本化的 Wiki 页面，核对摘要之外的完整内容。',
         })),
       ]
+      // Facet follow-ups are real tool calls with explicit arguments. They are
+      // suggestions only: the model decides whether another search is worth it.
+      if (outcome === 'found' && facets.knowledgeBases.length > 1) {
+        for (const row of facets.knowledgeBases.slice(0, 3)) {
+          nextActions.push({
+            action: 'narrow_scope', tool: searchName,
+            arguments: {
+              query, knowledgeBaseIds: [row.knowledgeBaseId], limit,
+              ...(retrieval.effectiveMode === 'exact' ? { retrieval: 'exact' } : {}),
+            },
+            reason: `命中分布在 ${facets.knowledgeBases.length} 个知识库；该库本次有 ${row.documents} 篇文档（${row.documentPassages} 个分块）和 ${row.wiki} 个 Wiki 页面候选，可沿知识库分面收窄后重查。`,
+          })
+        }
+      }
+      if (outcome === 'found' && retrieval.requestedMode === 'hybrid' && retrieval.effectiveMode === 'hybrid'
+        && typeof runtime.client.fetchJson === 'function' && isIdentifierLikeQuery(query)) {
+        nextActions.push({
+          action: 'exact_search', tool: searchName,
+          arguments: { query, knowledgeBaseIds: ids, limit, retrieval: 'exact' },
+          reason: '查询含标识符、错误码、配置键或文件名等字面线索；可用 retrieval="exact" 仅按关键词核对精确文本（可能漏掉同义表述）。',
+        })
+      }
+      if (outcome === 'empty' && args.knowledgeBaseIds !== undefined && ids.length < allowed.length) {
+        nextActions.push({
+          action: 'broaden_scope', tool: searchName,
+          arguments: {
+            query, limit,
+            ...(retrieval.effectiveMode === 'exact' ? { retrieval: 'exact' } : {}),
+          },
+          reason: `当前只检索了已绑定 ${allowed.length} 个知识库中的 ${ids.length} 个且零命中；可去掉 knowledgeBaseIds 在全部已绑定知识库重试。`,
+        })
+      }
       if (partial) {
         nextActions.unshift(sourceFailed
           ? {
@@ -461,6 +506,14 @@ export function createUnifiedTools(runtime) {
             reason: '部分 Wiki 聚焦查询失败，当前 Wiki 召回可能不完整；先用具体领域词确认已有结果是否足够，或收窄查询重试，不要据此断言页面不存在。',
           })
       } else if (outcome === 'empty') {
+        if (retrieval.requestedMode === 'hybrid' && retrieval.effectiveMode === 'hybrid'
+          && typeof runtime.client.fetchJson === 'function' && isIdentifierLikeQuery(query)) {
+          nextActions.push({
+            action: 'exact_search', tool: searchName,
+            arguments: { query, knowledgeBaseIds: ids, limit, retrieval: 'exact' },
+            reason: '查询含标识符、错误码、配置键或文件名等字面线索；混合检索零命中时可尝试 exact 关键词核对精确文本。',
+          })
+        }
         nextActions.push({
           action: 'refine_query',
           reason: '没有命中。换用更聚焦的模块名、版本、错误码或同义词后再检索；不要编造内部资料。',
@@ -490,6 +543,9 @@ export function createUnifiedTools(runtime) {
         '排序分仅表示本次召回/融合后的排序，不是正确答案或答案存在的概率。',
         ...(outcome !== 'empty' ? ['命中或 found 仅表示有召回候选；先确认摘录是否直接支撑问题，不能把语义近邻当作答案。证据不足时请继续读取、换更精确的查询，或明确说明资料不足。'] : []),
         ...warnings.map((warning) => `注意：${warning}`),
+        ...(outcome !== 'empty' ? [
+          `命中分面（仅基于本次返回的候选，不代表知识库总量）：${facets.knowledgeBases.slice(0, 8).map((row) => `${row.knowledgeBaseId}（文档 ${row.documents} 篇 / ${row.documentPassages} 个分块，Wiki ${row.wiki} 页）`).join('；') || '无归属知识库信息'}。新鲜度按证据卡/Wiki 页计：新鲜 ${facets.freshness.fresh}、超过 180 天未更新 ${facets.freshness.stale}、更新时间未知 ${facets.freshness.unknown}。`,
+        ] : []),
       ]
       if (evidence.length) {
         lines.push('', '企业文档证据卡（RAG 摘录，按文档聚合）')
@@ -525,7 +581,7 @@ export function createUnifiedTools(runtime) {
       return {
         ok: true, outcome, partial, query, knowledgeBaseIds: ids,
         counts: { documents: documents.length, wiki: articles.length },
-        retrieval, sources, wikiQueries, evidence, documents, wiki: articles, citations: articles, warnings, nextActions: uniqueActions,
+        retrieval, sources, wikiQueries, facets, evidence, documents, wiki: articles, citations: articles, warnings, nextActions: uniqueActions,
         fetchedAt: new Date().toISOString(), rendered: lines.join('\n'),
       }
     },
@@ -556,7 +612,7 @@ export function createUnifiedTools(runtime) {
       const allowed = await allowedIds(exec)
       if (hasWiki) {
         if (typeof args.knowledgeBaseId !== 'string' || typeof args.slug !== 'string') throw new Error('invalid_wiki_target')
-        if (!allowed.includes(args.knowledgeBaseId)) throw new Error('knowledge_base_not_in_session_scope')
+        if (!allowed.includes(args.knowledgeBaseId)) throw scopedError('knowledge_base_not_in_session_scope')
         if (args.page !== undefined || args.pageSize !== undefined) throw new Error('page_arguments_only_apply_to_documents')
         if (args.offset !== undefined && (!Number.isInteger(args.offset) || args.offset < 0 || args.offset > 10_000_000)) {
           throw new Error('invalid_offset')
@@ -601,7 +657,7 @@ export function createUnifiedTools(runtime) {
       // A document id alone is not a scope capability. Verify ownership before returning content.
       const metadata = await runtime.client.getDocument(knowledgeId, exec.signal)
       if (!isRecord(metadata) || typeof metadata.knowledge_base_id !== 'string' || !allowed.includes(metadata.knowledge_base_id)) {
-        throw new Error('knowledge_base_not_in_session_scope')
+        throw scopedError('knowledge_base_not_in_session_scope')
       }
       const value = await ragRead.execute({ knowledge_id: knowledgeId, page: args.page ?? 1, page_size: args.pageSize ?? 20 }, exec)
       const title = String(value.title || metadata.title || metadata.file_name || knowledgeId)
@@ -638,7 +694,7 @@ export function createUnifiedTools(runtime) {
   }
 
   const list = {
-    name: `${prefix}_list_knowledge_bases`,
+    name: listName,
     description: `List the WeKnora knowledge bases available to this bound session/project. Use only when you need to report which internal sources are in scope or choose a narrower knowledgeBaseIds subset for ${searchName}.`,
     timeoutMs: config.requestTimeoutMs,
     isConcurrencySafe: () => true,

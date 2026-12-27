@@ -149,6 +149,74 @@ export function freshnessOf(updatedAt, now = Date.now()) {
 }
 
 /**
+ * Count only the candidates returned by one search, not the total contents of
+ * a knowledge base. These facets give the model a bounded way to decide which
+ * scope or retrieval mode is worth trying next.
+ */
+export function buildRetrievalFacets({ cards = [], articles = [] } = {}) {
+  const bases = new Map()
+  const freshness = { fresh: 0, stale: 0, unknown: 0 }
+  let documentPassages = 0
+  const bucket = (value) => value?.stale === true ? 'stale' : value?.stale === false ? 'fresh' : 'unknown'
+  const entry = (knowledgeBaseId) => {
+    if (!bases.has(knowledgeBaseId)) {
+      bases.set(knowledgeBaseId, { knowledgeBaseId, documents: 0, documentPassages: 0, wiki: 0 })
+    }
+    return bases.get(knowledgeBaseId)
+  }
+  for (const card of Array.isArray(cards) ? cards : []) {
+    if (!isRecord(card)) continue
+    const passages = Array.isArray(card.passages) ? card.passages.length : 0
+    documentPassages += passages
+    freshness[bucket(card.freshness)] += 1
+    if (!safeString(card.knowledgeBaseId, 128)) continue
+    const row = entry(card.knowledgeBaseId)
+    row.documents += 1
+    row.documentPassages += passages
+  }
+  for (const article of Array.isArray(articles) ? articles : []) {
+    if (!isRecord(article)) continue
+    freshness[bucket(article.freshness)] += 1
+    if (!safeString(article.knowledgeBaseId, 128)) continue
+    entry(article.knowledgeBaseId).wiki += 1
+  }
+  const knowledgeBases = [...bases.values()]
+    .map((row) => ({ ...row, total: row.documents + row.wiki }))
+    .sort((a, b) => b.total - a.total || b.documentPassages - a.documentPassages || a.knowledgeBaseId.localeCompare(b.knowledgeBaseId))
+  return {
+    knowledgeBases,
+    sourceTypes: {
+      documents: Array.isArray(cards) ? cards.filter(isRecord).length : 0,
+      documentPassages,
+      wiki: Array.isArray(articles) ? articles.filter(isRecord).length : 0,
+    },
+    freshness,
+  }
+}
+
+/**
+ * Conservative signal that a keyword-only exact retry may help. Ordinary
+ * natural-language questions deliberately return false to avoid needless
+ * searches in a mode that cannot recall paraphrases.
+ */
+export function isIdentifierLikeQuery(query) {
+  if (typeof query !== 'string' || !query.trim() || query.length > 300) return false
+  const text = query.trim()
+  return [
+    /`[^`\n]{2,}`/,
+    /[\w.-]+\.(?:jsonl?|ya?ml|toml|md|tsx?|jsx?|mjs|cjs|go|py|java|rs|env|sql|html|css|log|svg|sh|ps1|txt|csv)\b/i,
+    /\b[a-z][a-z0-9]*(?:_[a-z0-9]+){1,}\b/i,
+    /\b[A-Za-z][A-Za-z0-9]*(?:Error|Exception)\b/,
+    /\b[A-Z]{2,}[A-Z0-9]*(?:[-_ ]?\d+)\b/,
+    /\b[a-z][a-z0-9]*[A-Z][A-Za-z0-9]*\b/,
+    /\b(?:[A-Z][a-z0-9]+){2,}\b/,
+    /\b0x[0-9a-f]+\b/i,
+    /\b[a-zA-Z_]\w*\((?:[^()\n]*)\)/,
+    /\b(?:[a-z]+:\/\/|\/[\w.-]+\/[\w./-]+)/i,
+  ].some((pattern) => pattern.test(text))
+}
+
+/**
  * Group ranked RAG passages into one evidence card per document. Input passage
  * objects are not mutated; refs are D1..Dn for documents and Dn.m for chunks.
  */

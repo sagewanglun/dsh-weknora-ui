@@ -423,6 +423,110 @@ test('explicit narrowing can only select a subset of the bound project', async (
   assert.equal(calls.search.length, 1, 'rejected capabilities never reach WeKnora')
 })
 
+test('search returns candidate facets and executable follow-ups for multi-KB results', async () => {
+  const { runtime, setWiki } = fixture({
+    scope: { projects: [{ path: projectRoot, knowledgeBaseIds: ['kb-a', 'kb-b'] }], sessions: [] },
+  })
+  setWiki(async (method, resource) => {
+    assert.equal(method, 'POST')
+    assert.equal(resource, '/wiki-search')
+    return { success: true, data: [
+      { knowledge_base_id: 'kb-a', slug: 'concept/release', title: '发布规范', page_type: 'concept', status: 'published', version: 3, updated_at: fresh, summary: '先灰度再全量。' },
+      { knowledge_base_id: 'kb-b', slug: 'concept/foreign', title: '另一知识库页面', summary: '跨知识库候选' },
+      { knowledge_base_id: 'kb-a', slug: 'concept/release-2', title: '第二个页面', page_type: 'synthesis', status: 'draft', version: 1, updated_at: fresh, summary: '草稿' },
+    ] }
+  })
+  const search = tools(createUnifiedTools(runtime)).weknora_search
+  const result = await search.execute({ query: '如何发布' }, exec)
+  assert.deepEqual(result.facets, {
+    knowledgeBases: [
+      { knowledgeBaseId: 'kb-a', documents: 2, documentPassages: 3, wiki: 2, total: 4 },
+      { knowledgeBaseId: 'kb-b', documents: 0, documentPassages: 0, wiki: 1, total: 1 },
+    ],
+    sourceTypes: { documents: 2, documentPassages: 3, wiki: 3 },
+    freshness: { fresh: 3, stale: 0, unknown: 2 },
+  })
+  assert.match(result.rendered, /命中分面（仅基于本次返回的候选，不代表知识库总量）/)
+  assert.match(result.rendered, /kb-a（文档 2 篇 \/ 3 个分块，Wiki 2 页）/)
+  assert.match(result.rendered, /新鲜 3、超过 180 天未更新 0、更新时间未知 2/)
+  const narrowed = result.nextActions.filter((item) => item.action === 'narrow_scope')
+  assert.deepEqual(narrowed.map((item) => item.arguments.knowledgeBaseIds), [['kb-a'], ['kb-b']])
+  assert.deepEqual(narrowed[0], {
+    action: 'narrow_scope', tool: 'weknora_search',
+    arguments: { query: '如何发布', knowledgeBaseIds: ['kb-a'], limit: 6 },
+    reason: '命中分布在 2 个知识库；该库本次有 2 篇文档（3 个分块）和 2 个 Wiki 页面候选，可沿知识库分面收窄后重查。',
+  })
+  assert.match(result.rendered, /weknora_search\(\{"query":"如何发布","knowledgeBaseIds":\["kb-a"\],"limit":6\}\)/)
+  assert.equal(result.nextActions.some((item) => item.action === 'exact_search'), false)
+})
+
+test('facets recommend an executable exact retry only for identifier-shaped hybrid searches', async () => {
+  const { calls, client, runtime } = fixture()
+  client.fetchJson = async (path, init) => {
+    calls.fetch.push({ path, init })
+    return {
+      data: [{ id: 'chunk-1', knowledge_id: 'doc-1', knowledge_base_id: 'kb-a', knowledge_title: '错误码表', chunk_type: 'text', chunk_index: 0, score: 0.9, content: 'ERR_RELEASE_42 means a failed release.' }],
+      meta: { rerank: { applied: true, outcome: 'ok' } },
+    }
+  }
+  const search = tools(createUnifiedTools(runtime)).weknora_search
+  const hybrid = await search.execute({ query: 'ERR_RELEASE_42', limit: 2 }, exec)
+  assert.equal(hybrid.retrieval.effectiveMode, 'hybrid')
+  const exact = hybrid.nextActions.find((item) => item.action === 'exact_search')
+  assert.deepEqual(exact, {
+    action: 'exact_search', tool: 'weknora_search',
+    arguments: { query: 'ERR_RELEASE_42', knowledgeBaseIds: ['kb-a'], limit: 2, retrieval: 'exact' },
+    reason: '查询含标识符、错误码、配置键或文件名等字面线索；可用 retrieval="exact" 仅按关键词核对精确文本（可能漏掉同义表述）。',
+  })
+  assert.match(hybrid.rendered, /weknora_search\(\{"query":"ERR_RELEASE_42","knowledgeBaseIds":\["kb-a"\],"limit":2,"retrieval":"exact"\}\)/)
+
+  const plain = await search.execute({ query: '如何发布', limit: 2 }, exec)
+  assert.equal(plain.nextActions.some((item) => item.action === 'exact_search'), false)
+  const alreadyExact = await search.execute({ query: 'ERR_RELEASE_42', limit: 2, retrieval: 'exact' }, exec)
+  assert.equal(alreadyExact.nextActions.some((item) => item.action === 'exact_search'), false)
+})
+
+test('an empty narrowed search can recommend retrying the full bound scope', async () => {
+  const { runtime, setSearch, setWiki } = fixture({
+    scope: { projects: [{ path: projectRoot, knowledgeBaseIds: ['kb-a', 'kb-b'] }], sessions: [] },
+  })
+  setSearch(async () => [])
+  setWiki(async () => ({ pages: [] }))
+  const search = tools(createUnifiedTools(runtime)).weknora_search
+  const result = await search.execute({ query: '不存在的主题', knowledgeBaseIds: ['kb-b'] }, exec)
+  assert.equal(result.outcome, 'empty')
+  const broaden = result.nextActions.find((item) => item.action === 'broaden_scope')
+  assert.deepEqual(broaden, {
+    action: 'broaden_scope', tool: 'weknora_search',
+    arguments: { query: '不存在的主题', limit: 6 },
+    reason: '当前只检索了已绑定 2 个知识库中的 1 个且零命中；可去掉 knowledgeBaseIds 在全部已绑定知识库重试。',
+  })
+  assert.equal('knowledgeBaseIds' in broaden.arguments, false)
+  assert.match(result.rendered, /去掉 knowledgeBaseIds 在全部已绑定知识库重试/)
+  assert.ok(result.nextActions.some((item) => item.action === 'refine_query'))
+})
+
+test('scope errors keep stable codes and tell the model how to recover without guessing', async () => {
+  const { runtime } = fixture()
+  const search = tools(createUnifiedTools(runtime)).weknora_search
+  const read = tools(createUnifiedTools(runtime)).weknora_read_document
+  await assert.rejects(search.execute({ query: '发布', knowledgeBaseIds: ['kb-b'] }, exec), (error) => {
+    assert.match(error.message, /^knowledge_base_not_in_session_scope:/)
+    assert.match(error.message, /outside this session's active scope and were not read/)
+    assert.match(error.message, /Retry without knowledgeBaseIds/)
+    assert.match(error.message, /weknora_list_knowledge_bases/)
+    return true
+  })
+  await assert.rejects(search.execute({ query: '发布', knowledgeBaseIds: [] }, exec), (error) => {
+    assert.match(error.message, /^invalid_knowledge_base_ids:/)
+    assert.match(error.message, /non-empty array of at most 50 valid/)
+    assert.match(error.message, /Omit it to search the entire active scope/)
+    return true
+  })
+  await assert.rejects(read.execute({ knowledgeId: 'doc-foreign' }, exec), /outside this session's active scope and were not read/)
+  await assert.rejects(read.execute({ knowledgeBaseId: 'kb-b', slug: 'concept/release' }, exec), /weknora_list_knowledge_bases/)
+})
+
 test('a session binding wins; an unbound project falls back to the global scope or visible ids', async () => {
   const scoped = fixture({ sessionLookup: () => ({ header: { cwd: projectRoot } }) })
   const rt = scoped.runtime

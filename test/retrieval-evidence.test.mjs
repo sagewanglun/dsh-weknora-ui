@@ -2,9 +2,11 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   applyDocumentMetadata,
+  buildRetrievalFacets,
   formatLocator,
   freshnessOf,
   groupDocumentPassages,
+  isIdentifierLikeQuery,
   normalizeSourceLocators,
 } from '../retrieval-evidence.js'
 
@@ -86,4 +88,50 @@ test('verified metadata refreshes cards and passages without accepting unknown f
   assert.equal(JSON.stringify(card).includes('must-not-leak'), false)
   assert.equal(applyDocumentMetadata(card, { knowledge_base_id: 'kb-a' }, { now }), false)
   assert.equal(applyDocumentMetadata(card, null, { now }), false)
+})
+
+test('result facets count returned candidates by knowledge base, source type and freshness', () => {
+  const now = Date.parse('2026-06-01T00:00:00Z')
+  const { cards } = groupDocumentPassages([
+    { knowledgeId: 'doc-a', knowledgeBaseId: 'kb-a', score: 0.8, updatedAt: '2026-05-30T00:00:00Z' },
+    { knowledgeId: 'doc-a', knowledgeBaseId: 'kb-a', score: 0.7, updatedAt: '2026-05-30T00:00:00Z' },
+    { knowledgeId: 'doc-b', knowledgeBaseId: 'kb-b', score: 0.6 },
+    { knowledgeId: 'doc-c', knowledgeBaseId: 'kb-a', score: 0.5, updatedAt: '2025-01-01T00:00:00Z' },
+  ], { now })
+  const articles = [
+    { title: 'A', knowledgeBaseId: 'kb-a', freshness: { ageDays: null, stale: null } },
+    { title: 'B1', knowledgeBaseId: 'kb-b', freshness: { ageDays: 2, stale: false } },
+    { title: 'B2', knowledgeBaseId: 'kb-b', freshness: { ageDays: 300, stale: true } },
+    { title: 'unattributed', knowledgeBaseId: '', freshness: { ageDays: 300, stale: true } },
+    null,
+  ]
+  const facets = buildRetrievalFacets({ cards, articles })
+  assert.deepEqual(facets.sourceTypes, { documents: 3, documentPassages: 4, wiki: 4 })
+  assert.deepEqual(facets.freshness, { fresh: 2, stale: 3, unknown: 2 })
+  assert.deepEqual(facets.knowledgeBases, [
+    { knowledgeBaseId: 'kb-a', documents: 2, documentPassages: 3, wiki: 1, total: 3 },
+    { knowledgeBaseId: 'kb-b', documents: 1, documentPassages: 1, wiki: 2, total: 3 },
+  ], 'unattributed pages remain in totals but never become a narrowing target')
+  assert.deepEqual(buildRetrievalFacets(), {
+    knowledgeBases: [], sourceTypes: { documents: 0, documentPassages: 0, wiki: 0 }, freshness: { fresh: 0, stale: 0, unknown: 0 },
+  })
+})
+
+test('only clearly identifier-shaped queries suggest an exact keyword retry', () => {
+  for (const query of [
+    'knowledge_base_not_in_session_scope',
+    'where is weknora_read_document defined?',
+    'config.yaml parsing',
+    'TypeError: cannot read property',
+    'ERR_4012',
+    'maxResults default',
+    'HTTP 404',
+    'foo.bar()',
+    'src/index.js',
+    '0xdeadbeef',
+    '`invalid_slug`',
+  ]) assert.equal(isIdentifierLikeQuery(query), true, query)
+  for (const query of ['团队有哪些工作理念？', 'How do I deploy this service?', 'release v0.7.0', '什么是封闭小组？', '', null]) {
+    assert.equal(isIdentifierLikeQuery(query), false, String(query))
+  }
 })

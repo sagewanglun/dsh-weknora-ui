@@ -6,6 +6,7 @@
 
 - **知识库工作台**：在 DSH 侧边栏增加「知识库」，通过内嵌网关加载 WeKnora 原生界面，保留登录、文档管理、知识图谱和问答体验。
 - **一个面向模型的按需知识入口**：默认只注册三个只读工具。`weknora_search` 一次搜索同时查企业文档（RAG）与已编译的 Wiki 页面；`weknora_read_document` 根据命中类型读取原文或 Wiki 页面；`weknora_list_knowledge_bases` 查看当前会话范围内的知识库。只有显式开启知识库管理后，才额外注册创建知识库、列出文档和上传工作区文件的三个工具；完全控制默认关闭，且需要另外授权。
+- **更易判断证据质量，也更易继续检索**：一次搜索会按文档聚合 RAG 分块为证据卡，标注来源位置与更新时间；顶层 `facets` 按知识库和新鲜度统计**本次返回的候选**。响应给出可直接调用的下一步建议，例如读取证据、沿某个知识库分面收窄、在已绑定范围内扩大零命中的子集、遇到标识符时重试精确模式。它们只是建议，是否继续检索由模型决定。
 - **为字面 Wiki 补上自然语言召回**：仍然只调用一次 `weknora_search`，但插件会从长问句中规划少量领域词，补充查询 Wiki、按知识库与 slug 合并去重，再按标题、slug、名次和重复命中排序。所有词共享同一次调用的会话范围与取消信号，不调用 LLM，不扩展知识库权限，也不自动向对话注入内容。
 - **企业知识与项目经验分开**：WeKnora 负责共享的企业文档、规范和 Wiki；项目经验、工作过程与个人偏好由 DSH 自己的会话/记忆机制负责，插件不把检索结果写成经验，也不管理记忆。
 - **真正按需，不向每轮注入**：没有 `agent/pre-step` 钩子、Wiki 目录简报、自动摘录或独立的「问知识库」输入框按钮。模型是否搜索、何时读取下一份来源由任务决定；没有调用工具时，插件不会自动发送查询或向模型附加上下文。
@@ -33,8 +34,8 @@ dsh plugin --profile web add dsh-weknora-ui
 从源码本地打包：
 
 ```sh
-  pnpm pack                       # 生成 dsh-weknora-ui-0.7.0.tgz；prepack 会运行语法检查与测试
-  dsh plugin --profile web add ./dsh-weknora-ui-0.7.0.tgz
+  pnpm pack                       # 生成 dsh-weknora-ui-0.8.0.tgz；prepack 会运行语法检查与测试
+  dsh plugin --profile web add ./dsh-weknora-ui-0.8.0.tgz
 ```
 
 将 `web` 换成实际 profile；也可以在 DSH 插件管理器安装/启用。包不含 `node_modules`、测试或本机配置；运行时依赖 `@wxg-prc-cpg/dsh-weknora` 由包管理器安装。
@@ -72,6 +73,13 @@ dsh plugin --profile web add dsh-weknora-ui
 | `weknora_list_knowledge_bases` | 无参数，只列出当前会话/项目允许范围内、且凭据可见的知识库 ID、名称与截断描述，用于说明可查来源或为下一次搜索选择更窄的子集。 |
 
 每次模型调用都有自己的 `exec.signal` 与超时。文档读取先取元数据并核对所属知识库在本次范围内，随后才读取内容；Wiki 读取也核对目标知识库。外部资料始终被标注为非指令，正文与摘要长度有界，不能执行资料内嵌的指令。
+
+### 证据卡、命中分面与可操作建议（0.8.0+）
+
+- **按文档聚合证据**：同一 `knowledgeId` 的多个命中分块聚合为一张证据卡（`D1`、`D2`…），每个分块保留 `D1.1`、`D1.2`… 的子引用、排序分、有界摘录、可选来源位置与新鲜度。证据卡给出文档级摘要、最佳排序分、命中分块数和校验过的文档元数据。顶层 `evidence` 是卡片，`documents` 仍是展平后的分块（兼容原有调用方），`counts.documents` 是返回的分块数而非文档卡片数。
+- **两种检索策略**：`weknora_search.retrieval` 默认为 `hybrid`（关键词与语义召回并由服务端按配置重排）；传入 `exact` 时请求仅关键词且关闭重排，适合错误码、配置键、文件名等精确线索。`retrieval.requestedMode` 与 `effectiveMode` 记录结果；旧后端不支持精确参数（HTTP 400）时会在警告中说明并回退到混合模式，绝不声称已执行精确检索。模型不使用 LLM 规划这一参数，精确模式也不应替代读取原文。
+- **分面只描述本次候选**：`facets.knowledgeBases` 每项包含 `knowledgeBaseId`、`documents`（证据卡数）、`documentPassages`（分块数）、`wiki`（页面候选数）与 `total`；`facets.sourceTypes` 给出对应总量；`facets.freshness` 分为 `fresh`、`stale`（超过 180 天）与 `unknown`。这些数字不是知识库全量统计，也不代表答案质量或权威程度。
+- **下一步建议可执行且有边界**：`nextActions` 及模型可见正文中的「建议下一步」最多先列三张文档证据卡和三篇 Wiki 的读取建议，再视结果补充：多知识库命中时按排名靠前的分面用 `narrow_scope` 收窄（`query` 不变并显式带上该库），仅当本次是子集且零命中时用 `broaden_scope` 去掉 `knowledgeBaseIds` 在已绑定范围内重查；标识符类查询在混合模式有命中或零命中时可建议 `exact_search`；部分来源失败或 Wiki 聚焦词部分失败时建议 `retry`/`refine_query`。所有建议都明确标出工具名、JSON 参数和理由，不会自动执行，也不会越过会话/项目范围；用户或模型仍应判断多一次查询是否值得。
 
 ### Wiki 自然语言召回与融合排序
 
@@ -119,7 +127,7 @@ WeKnora 企业文档检索支持关键词与语义混合，但内置 Wiki 搜索
 - Wiki 引用含 `ref`、`source: "wiki"`、标题、知识库 ID、slug、可选 `pageType`/`status`/`version`/`lastEditSource`/`updatedAt`、`fetchedAt` 与 `freshness`。
 - 只有当服务端明确返回时才保留版本、状态和最后编辑来源；缺失标为未知，不凭空推断。只有 `published` 被视为已发布，`draft`/`archived` 会在输出中提示核验。
 - 可解析 `updatedAt` 时 `freshness.ageDays` 为距今整天数，超过 180 天 `stale: true`；解析失败时均为 `null`（未知）。新鲜度是提示，不是内容真实性评分；涉及当前代码时应回查实时工作区、配置、测试或运行结果。
-- 搜索响应明确区分 `found`（命中）、`partial`（至少一个来源失败，只能据成功来源回答）与 `empty`（零命中）；`sources` 给出各来源的 `status`、`count` 与失败错误码，`nextActions` 给出重试、继续读取或改写查询的建议，并在模型可见正文中渲染成「建议下一步」。这些是模型行为提示，不会自动触发第二次请求。
+- 搜索响应明确区分 `found`（命中）、`partial`（至少一个来源失败，只能据成功来源回答）与 `empty`（零命中）；`sources` 给出各来源的 `status`、`count` 与失败错误码。`facets` 只统计本次返回的证据卡与 Wiki 候选；`nextActions` 给出读取、范围调整、精确重试、重试或改写查询等可执行建议，并在模型可见正文中渲染成「建议下一步」。这些是模型行为提示，不会自动触发第二次请求。
 - Wiki/文档读取在 `hasMore: true` 时不代表全文结束；调用方应按正文给出的建议下一步使用 Wiki `offset=nextOffset` 或文档 `page` 续读，直到与问题相关的部分读完再下结论。
 
 ### 托管 API Key 生命周期
@@ -183,7 +191,7 @@ WeKnora 企业文档检索支持关键词与语义混合，但内置 Wiki 搜索
 | `scope.projects` | `[]`，最多 100 项 | `{ path, label?, knowledgeBaseIds }`；`path` 为绝对路径，平台规范化后不可重复；`label` 最多 80 字符 |
 | `scope.sessions` | `[]`，最多 100 项 | `{ sessionId, label?, knowledgeBaseIds }`；会话 ID 非空且唯一，最多 256 字符；`label` 最多 80 字符；空范围列表继承 |
 
-`tools`、`chatTimeoutMs`、`resourceUrls` 仅保留为兼容官方客户端的内部值，不是用户可调开关；默认模型面固定为三个只读工具，显式开启 `management.enabled` 后再增加三个管理工具，显式开启 `control.enabled` 后再增加一个工作区 API 工具，没有 `ask`、Wiki 专用工具或 `auto`。**从 0.3.x 升级** 时，旧 `context.projects/sessions` 会迁移为 `scope`，旧 `wiki.maxReadChars` 迁移为顶层 `maxReadChars`；旧 `auto`、`context.enabled/injectBrief/timeoutMs`、`wiki.enabled` 与逐工具开关不再生效也不写回。下次保存时，旧自动注入配置被清理，项目和会话允许范围继续生效。若旧 `context.enabled` 曾设为 `false`，迁移仍保留其中的显式绑定；需要停用某条绑定时从新设置中移除即可。**从 0.4.x 升级** 时未设置 `management.enabled` 会继承为 `false`，原检索工具与托管只读 Key 保持不变。**从 0.5.x 升级** 时未设置 `control.enabled` 会继承为 `false`，不改变托管 Key 权限；只有在用户明确确认并同步后，插件才会把托管 Key 改为 `full_access`。**从 0.6.4 升级到 0.6.6** 仅重排设置界面并增加状态概览、搜索过滤、草稿保存条、离开保护与防止取消最后一个知识库时意外扩大范围；不改配置字段、凭据或检索行为。**0.6.7** 将英文文档纳入发布包；不改配置字段、凭据或运行行为。
+`tools`、`chatTimeoutMs`、`resourceUrls` 仅保留为兼容官方客户端的内部值，不是用户可调开关；默认模型面固定为三个只读工具，显式开启 `management.enabled` 后再增加三个管理工具，显式开启 `control.enabled` 后再增加一个工作区 API 工具，没有 `ask`、Wiki 专用工具或 `auto`。**从 0.3.x 升级** 时，旧 `context.projects/sessions` 会迁移为 `scope`，旧 `wiki.maxReadChars` 迁移为顶层 `maxReadChars`；旧 `auto`、`context.enabled/injectBrief/timeoutMs`、`wiki.enabled` 与逐工具开关不再生效也不写回。下次保存时，旧自动注入配置被清理，项目和会话允许范围继续生效。若旧 `context.enabled` 曾设为 `false`，迁移仍保留其中的显式绑定；需要停用某条绑定时从新设置中移除即可。**从 0.4.x 升级** 时未设置 `management.enabled` 会继承为 `false`，原检索工具与托管只读 Key 保持不变。**从 0.5.x 升级** 时未设置 `control.enabled` 会继承为 `false`，不改变托管 Key 权限；只有在用户明确确认并同步后，插件才会把托管 Key 改为 `full_access`。**从 0.6.4 升级到 0.6.6** 仅重排设置界面并增加状态概览、搜索过滤、草稿保存条、离开保护与防止取消最后一个知识库时意外扩大范围；不改配置字段、凭据或检索行为。**0.6.7** 将英文文档纳入发布包；不改配置字段、凭据或运行行为。**0.8.0** 增加文档证据卡、分面、`retrieval` 策略选择、更完整的可执行建议与源码仓库内的真实只读评测脚本；不新增用户配置字段，不改变凭据或知识库权限。`evidence`、`facets`、`retrieval` 是新增响应字段；`documents` 仍为分块数组。
 
 **独立检索地址**：`retrieval.baseUrl` 可指向另一主机或端口的 WeKnora API；状态探测使用该地址而不是内嵌前端地址。自动托管 Key 只在默认共享端点可用；独立远程服务请使用手动 Key。模型工具只使用 `retrieval.apiKey`，不使用 iframe 登录 Cookie。
 
@@ -229,9 +237,12 @@ WeKnora 企业文档检索支持关键词与语义混合，但内置 Wiki 搜索
 npm run check
 npm test
 pnpm pack        # prepack 运行检查和测试，生成可安装 tarball
+pnpm run eval:live -- --verbose   # 可选：用当前 DSH profile 的真实 WeKnora 配置跑只读检索评测
 ```
 
-测试使用 `node:test` 与本机模拟上游，不依赖真实 WeKnora 或真实 API Key。覆盖客户端注册与词典（不发布输入框提示按钮）、凭据不回显、官方客户端网关与远程检索、设置迁移与校验、项目/会话优先和路径边界、统一搜索融合与部分失败、Wiki 聚焦词规划/数量与语言边界、跨词合并去重的字面排序与不修改传输结果、原始查询+扩展查询的协同、部分词失败与空批次判定、`outcome`/`sources`/`nextActions` 与逐条读取建议、有界摘录与不存在/截断提示、文档分页与归属校验、Wiki 摘要/正文与 Unicode 安全续读窗口、版本状态新鲜度、只读三工具注册与无 pre-step 钩子、可选管理工具注册/参数校验/工作区文件边界/错误脱敏、完全控制工具的路由/路径/参数/响应限制与敏感字段脱敏，以及托管 Key 创建、幂等同步、只读/管理/完全控制模式切换、降级、轮换、吊销与防接管。客户端测试还检查设置分区可访问标记、错误所在分区提示、隐私字段不回传、中英文静态文案完整性与新版分区无遗漏。它们验证注册契约与代码路径，不代表任何模型每次都会调用工具，也不代替真实 WeKnora 的质量或权限审计。仓库内保留 `wiki-tools.js` 作为统一入口复用的 Wiki 搜索/阅读实现；旧 `retrieval-context.js`、`scoped-retrieval.js` 与独立 Wiki 注册工具已移除。
+测试使用 `node:test` 与本机模拟上游，不依赖真实 WeKnora 或真实 API Key。覆盖客户端注册与词典（不发布输入框提示按钮）、凭据不回显、官方客户端网关与远程检索、设置迁移与校验、项目/会话优先和路径边界、统一搜索融合与部分失败、Wiki 聚焦词规划/数量与语言边界、跨词合并去重的字面排序与不修改传输结果、原始查询+扩展查询的协同、部分词失败与空批次判定、`outcome`/`sources`/`nextActions` 与逐条读取建议、文档证据聚合/引用/新鲜度分面/范围收窄与扩大建议/标识符精确建议/零命中不重复建议、有界摘录与不存在/截断提示、文档分页与归属校验、Wiki 摘要/正文与 Unicode 安全续读窗口、版本状态新鲜度、只读三工具注册与无 pre-step 钩子、可选管理工具注册/参数校验/工作区文件边界/错误脱敏、完全控制工具的路由/路径/参数/响应限制与敏感字段脱敏，以及托管 Key 创建、幂等同步、只读/管理/完全控制模式切换、降级、轮换、吊销与防接管。客户端测试还检查设置分区可访问标记、错误所在分区提示、隐私字段不回传、中英文静态文案完整性与新版分区无遗漏。它们验证注册契约与代码路径，不代表任何模型每次都会调用工具，也不代替真实 WeKnora 的质量或权限审计。仓库内保留 `wiki-tools.js` 作为统一入口复用的 Wiki 搜索/阅读实现；旧 `retrieval-context.js`、`scoped-retrieval.js` 与独立 Wiki 注册工具已移除。
+
+`eval:live` 是显式运行的真实只读检查，不包含在 `prepack` 中。它从指定 `--profile`（默认 `DSH_PROFILE_DIR` 或 `~/.dsh/profiles/desktop`）的 `cordis.patch.yml` 载入已启用配置，通过同一套统一搜索/读取实现访问真实 WeKnora；不写知识库、不打印 API Key，也不发送自动注入。默认 8 个研发知识问题位于 `scripts/eval-cases.json`，检查 `outcome`、RAG/Wiki 命中、标题相关词、分面自洽性与下一步建议，并可对首个 Wiki 命中做一次续读冒烟检查；`--cwd` 用于项目绑定，`--cases` 可替换自己的用例，`--verbose` 显示标题与动作，`--report <file>` 写出去敏 JSON（含结果元数据但不含密钥或正文）。2026-12-27 在当前实例上 8/8 通过，仅是该实例那次配置和索引的冒烟结果，不是普遍检索质量保证；换环境或知识库内容后请重跑并维护自己的用例与期望。
 
 ```text
 dsh-weknora-ui/
@@ -251,6 +262,7 @@ dsh-weknora-ui/
 ├─ locale/                 中英文插件名称与描述
 ├─ icon.svg                插件图标
 ├─ LICENSE                 MIT
+├─ scripts/                真实只读评测器与可维护的评测用例
 └─ test/                   node:test 自动化测试（12 个测试文件）
 ```
 
