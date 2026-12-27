@@ -1,6 +1,6 @@
 {
   "name": "dsh-weknora-ui",
-  "version": "0.6.6",
+  "version": "0.6.7",
   "description": "WeKnora for DeepSeek Harness: on-demand, project-scoped enterprise knowledge search across RAG and Wiki, with structured citations, an embedded workspace, optional owner-authorized knowledge-base management, and opt-in full-access workspace control. No automatic prompt injection.",
   "author": "sagewanglun",
   "license": "MIT",
@@ -40,6 +40,7 @@
     "locale/*.json",
     "icon.svg",
     "README.md",
+    "README_EN.md",
     "LICENSE"
   ],
   "engines": {

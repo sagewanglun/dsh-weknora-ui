@@ -1,5 +1,7 @@
 # dsh-weknora-ui
 
+简体中文 · [English](./README_EN.md)
+
 把 [WeKnora](https://github.com/Tencent/WeKnora) 的共享企业知识与 [DeepSeek Harness (DSH)](https://github.com/deepseek-ai/dsh) 的研发 Agent 连接起来。插件提供：
 
 - **知识库工作台**：在 DSH 侧边栏增加「知识库」，通过内嵌网关加载 WeKnora 原生界面，保留登录、文档管理、知识图谱和问答体验。
@@ -30,8 +32,8 @@ dsh plugin --profile web add dsh-weknora-ui
 从源码本地打包：
 
 ```sh
-  pnpm pack                       # 生成 dsh-weknora-ui-0.6.6.tgz；prepack 会运行语法检查与测试
-  dsh plugin --profile web add ./dsh-weknora-ui-0.6.6.tgz
+  pnpm pack                       # 生成 dsh-weknora-ui-0.6.7.tgz；prepack 会运行语法检查与测试
+  dsh plugin --profile web add ./dsh-weknora-ui-0.6.7.tgz
 ```
 
 将 `web` 换成实际 profile；也可以在 DSH 插件管理器安装/启用。包不含 `node_modules`、测试或本机配置；运行时依赖 `@wxg-prc-cpg/dsh-weknora` 由包管理器安装。
@@ -169,7 +171,7 @@ dsh plugin --profile web add dsh-weknora-ui
 | `scope.projects` | `[]`，最多 100 项 | `{ path, label?, knowledgeBaseIds }`；`path` 为绝对路径，平台规范化后不可重复；`label` 最多 80 字符 |
 | `scope.sessions` | `[]`，最多 100 项 | `{ sessionId, label?, knowledgeBaseIds }`；会话 ID 非空且唯一，最多 256 字符；`label` 最多 80 字符；空范围列表继承 |
 
-`tools`、`chatTimeoutMs`、`resourceUrls` 仅保留为兼容官方客户端的内部值，不是用户可调开关；默认模型面固定为三个只读工具，显式开启 `management.enabled` 后再增加三个管理工具，显式开启 `control.enabled` 后再增加一个工作区 API 工具，没有 `ask`、Wiki 专用工具或 `auto`。**从 0.3.x 升级** 时，旧 `context.projects/sessions` 会迁移为 `scope`，旧 `wiki.maxReadChars` 迁移为顶层 `maxReadChars`；旧 `auto`、`context.enabled/injectBrief/timeoutMs`、`wiki.enabled` 与逐工具开关不再生效也不写回。下次保存时，旧自动注入配置被清理，项目和会话允许范围继续生效。若旧 `context.enabled` 曾设为 `false`，迁移仍保留其中的显式绑定；需要停用某条绑定时从新设置中移除即可。**从 0.4.x 升级** 时未设置 `management.enabled` 会继承为 `false`，原检索工具与托管只读 Key 保持不变。**从 0.5.x 升级** 时未设置 `control.enabled` 会继承为 `false`，不改变托管 Key 权限；只有在用户明确确认并同步后，插件才会把托管 Key 改为 `full_access`。**从 0.6.4 升级到 0.6.6** 仅重排设置界面并增加状态概览、搜索过滤、草稿保存条、离开保护与防止取消最后一个知识库时意外扩大范围；不改配置字段、凭据或检索行为。
+`tools`、`chatTimeoutMs`、`resourceUrls` 仅保留为兼容官方客户端的内部值，不是用户可调开关；默认模型面固定为三个只读工具，显式开启 `management.enabled` 后再增加三个管理工具，显式开启 `control.enabled` 后再增加一个工作区 API 工具，没有 `ask`、Wiki 专用工具或 `auto`。**从 0.3.x 升级** 时，旧 `context.projects/sessions` 会迁移为 `scope`，旧 `wiki.maxReadChars` 迁移为顶层 `maxReadChars`；旧 `auto`、`context.enabled/injectBrief/timeoutMs`、`wiki.enabled` 与逐工具开关不再生效也不写回。下次保存时，旧自动注入配置被清理，项目和会话允许范围继续生效。若旧 `context.enabled` 曾设为 `false`，迁移仍保留其中的显式绑定；需要停用某条绑定时从新设置中移除即可。**从 0.4.x 升级** 时未设置 `management.enabled` 会继承为 `false`，原检索工具与托管只读 Key 保持不变。**从 0.5.x 升级** 时未设置 `control.enabled` 会继承为 `false`，不改变托管 Key 权限；只有在用户明确确认并同步后，插件才会把托管 Key 改为 `full_access`。**从 0.6.4 升级到 0.6.6** 仅重排设置界面并增加状态概览、搜索过滤、草稿保存条、离开保护与防止取消最后一个知识库时意外扩大范围；不改配置字段、凭据或检索行为。**0.6.7** 将英文文档纳入发布包；不改配置字段、凭据或运行行为。
 
 **独立检索地址**：`retrieval.baseUrl` 可指向另一主机或端口的 WeKnora API；状态探测使用该地址而不是内嵌前端地址。自动托管 Key 只在默认共享端点可用；独立远程服务请使用手动 Key。模型工具只使用 `retrieval.apiKey`，不使用 iframe 登录 Cookie。
 
