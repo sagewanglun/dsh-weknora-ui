@@ -30,8 +30,8 @@ dsh plugin --profile web add dsh-weknora-ui
 从源码本地打包：
 
 ```sh
-pnpm pack                       # 生成 dsh-weknora-ui-0.6.0.tgz；prepack 会运行语法检查与测试
-dsh plugin --profile web add ./dsh-weknora-ui-0.6.0.tgz
+pnpm pack                       # 生成 dsh-weknora-ui-0.6.1.tgz；prepack 会运行语法检查与测试
+dsh plugin --profile web add ./dsh-weknora-ui-0.6.1.tgz
 ```
 
 将 `web` 换成实际 profile；也可以在 DSH 插件管理器安装/启用。包不含 `node_modules`、测试或本机配置；运行时依赖 `@wxg-prc-cpg/dsh-weknora` 由包管理器安装。

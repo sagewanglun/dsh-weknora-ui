@@ -130,8 +130,30 @@ export function sanitizeWorkspaceValue(value, depth = 0, seen = new WeakSet()) {
 
 function timeoutSignal(runtime, signal) {
   const ms = Math.max(100, Math.min(120000, Number.isInteger(runtime.config.requestTimeoutMs) ? runtime.config.requestTimeoutMs : 30000))
-  const timeout = AbortSignal.timeout(ms)
-  return signal ? AbortSignal.any([signal, timeout]) : timeout
+  const controller = new AbortController()
+  let timer = null
+  let onAbort = null
+  if (signal?.aborted) {
+    controller.abort(signal.reason)
+  } else {
+    if (signal) {
+      onAbort = () => controller.abort(signal.reason)
+      signal.addEventListener('abort', onAbort, { once: true })
+    }
+    // Keep the timer ref'ed while the request is pending. AbortSignal.timeout()
+    // does not keep the event loop alive, so a short-lived CLI/test process can
+    // exit before its request times out.
+    timer = setTimeout(() => {
+      controller.abort(new DOMException('workspace request timed out', 'TimeoutError'))
+    }, ms)
+  }
+  return {
+    signal: controller.signal,
+    cleanup() {
+      if (timer !== null) clearTimeout(timer)
+      if (signal && onAbort) signal.removeEventListener('abort', onAbort)
+    },
+  }
 }
 
 function errorDetail(text, secret) {
@@ -195,32 +217,38 @@ export function createWorkspaceControlTools(runtime, deps = {}) {
         ...(config.tenantId ? { 'X-Tenant-ID': String(config.tenantId) } : {}),
         ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
       }
+      const request = timeoutSignal(runtime, exec.signal)
       let response
+      let bytes
+      let contentType
+      let declaredLength
       try {
         response = await fetchImpl(resolved.url, {
           method, headers,
           body: body === undefined ? undefined : JSON.stringify(body),
           redirect: 'error',
-          signal: timeoutSignal(runtime, exec.signal),
+          signal: request.signal,
         })
+        contentType = String(response.headers?.get?.('content-type') || '').toLowerCase()
+        declaredLength = Number(response.headers?.get?.('content-length'))
+        if (Number.isFinite(declaredLength) && declaredLength > MAX_RESPONSE_BYTES) {
+          try { await response.body?.cancel?.() } catch { /* best effort */ }
+          throw new WorkspaceControlError('response_too_large', response.status)
+        }
+        try {
+          bytes = Buffer.from(await response.arrayBuffer())
+        } catch (error) {
+          if (error?.name === 'TimeoutError') throw new WorkspaceControlError('timeout')
+          if (error?.name === 'AbortError') throw new WorkspaceControlError('cancelled')
+          throw new WorkspaceControlError('response_read_failed', response.status)
+        }
       } catch (error) {
+        if (error instanceof WorkspaceControlError) throw error
         if (error?.name === 'TimeoutError') throw new WorkspaceControlError('timeout')
         if (error?.name === 'AbortError') throw new WorkspaceControlError('cancelled')
         throw new WorkspaceControlError('unreachable')
-      }
-      const contentType = String(response.headers?.get?.('content-type') || '').toLowerCase()
-      const declaredLength = Number(response.headers?.get?.('content-length'))
-      if (Number.isFinite(declaredLength) && declaredLength > MAX_RESPONSE_BYTES) {
-        try { await response.body?.cancel?.() } catch { /* best effort */ }
-        throw new WorkspaceControlError('response_too_large', response.status)
-      }
-      let bytes
-      try {
-        bytes = Buffer.from(await response.arrayBuffer())
-      } catch (error) {
-        if (error?.name === 'TimeoutError') throw new WorkspaceControlError('timeout')
-        if (error?.name === 'AbortError') throw new WorkspaceControlError('cancelled')
-        throw new WorkspaceControlError('response_read_failed', response.status)
+      } finally {
+        request.cleanup()
       }
       if (bytes.byteLength > MAX_RESPONSE_BYTES) throw new WorkspaceControlError('response_too_large', response.status)
       const rawText = bytes.toString('utf8')
