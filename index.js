@@ -691,10 +691,12 @@ export function apply(ctx, config) {
                 return
               }
               if (action === 'authorize') {
-                // Only an unconfigured installation or our own previously
-                // managed key may be provisioned. A manual credential is never
-                // overwritten, orphaned, or enumerated by this endpoint.
-                if (typeof raw.apiKey === 'string' && raw.apiKey && !isRecord(raw.managed)) {
+                // A manual credential is only replaced when the owner
+                // explicitly chooses login-based automatic setup. The old
+                // manual key is left untouched on the server, never revoked
+                // or enumerated by this endpoint.
+                if (typeof raw.apiKey === 'string' && raw.apiKey && !isRecord(raw.managed)
+                  && payload.replaceManual !== true) {
                   sendJson(res, 409, { ok: false, error: 'manual_credential_present' })
                   return
                 }

@@ -289,6 +289,17 @@ window.__ModuleLoader__.load({
       adminAdvancedLimitsTitle: '检索与读取限制',
       adminAdvancedToolTitle: '工具标识与租户',
       adminAdvancedFrontendTitle: '嵌入工作台',
+      adminSimpleConnectionTitle: '连接企业知识库',
+      adminSimpleManualTitle: '已连接手动 API Key',
+      adminSimpleManualHint: '检索已经可用。若你是当前工作区的所有者，可以直接切换为登录自动配置，由插件托管专用密钥。',
+      adminSimpleSwitchAuto: '使用当前登录自动配置',
+      adminSimpleSwitchAutoNote: '切换后 DSH 改用当前登录身份创建的托管密钥，不再使用现有手动密钥；原手动密钥不会被自动吊销。',
+      adminSimpleNeedOwnerHint: '请切换到组织所有者账号，或展开「更多设置与权限」手动填写 API Key。',
+      adminSimpleAddressTitle: '内嵌 WeKnora 地址',
+      adminSimpleAddressDesc: '只填你打开的 WeKnora 前端地址。检索 API 地址与引用链接会自动跟随，无需另行配置。',
+      adminSimpleAdvanced: '更多设置与权限',
+      adminSimpleAdvancedHint: '仅在迁移旧配置、使用手动 API Key，或需要写权限、知识库范围、限流参数时展开。日常使用无需修改。',
+      adminSimpleLegacyAuth: '手动 API Key（旧配置）',
     }
 
     const EN = {
@@ -565,6 +576,17 @@ window.__ModuleLoader__.load({
       adminAdvancedLimitsTitle: 'Retrieval and read limits',
       adminAdvancedToolTitle: 'Tool identifier and tenant',
       adminAdvancedFrontendTitle: 'Embedded workspace',
+      adminSimpleConnectionTitle: 'Connect enterprise knowledge',
+      adminSimpleManualTitle: 'Connected with a manual API key',
+      adminSimpleManualHint: 'Retrieval is ready. If you own this workspace, switch directly to login-based automatic setup and let the plugin manage a dedicated key.',
+      adminSimpleSwitchAuto: 'Use login-based automatic setup',
+      adminSimpleSwitchAutoNote: 'Switching makes DSH use a managed key created from your current login instead of the manual key. The old manual key is not revoked automatically.',
+      adminSimpleNeedOwnerHint: 'Switch to a workspace owner account, or expand “More settings and permissions” to enter an API key manually.',
+      adminSimpleAddressTitle: 'Embedded WeKnora address',
+      adminSimpleAddressDesc: 'Enter only the WeKnora frontend address you open. The retrieval API address and citation links follow it automatically.',
+      adminSimpleAdvanced: 'More settings and permissions',
+      adminSimpleAdvancedHint: 'Open only to migrate legacy settings, use a manual API key, or change write access, knowledge-base scope, or limits. Day-to-day use needs none of this.',
+      adminSimpleLegacyAuth: 'Manual API key (legacy)',
     }
 
     const defaultTranslate = (key) => ZH[key] || key
@@ -1009,7 +1031,9 @@ window.__ModuleLoader__.load({
       }
       if (key !== '') retrieval.apiKey = key
       else if (!managed && form.clearCredential === true) retrieval.clearCredential = true
-      if (baseUrl !== '') retrieval.baseUrl = baseUrl
+      // Always send the endpoint too: an explicit empty string clears a
+      // legacy manual endpoint when switching to the derived embedded API.
+      retrieval.baseUrl = baseUrl
       // Always send this field: an explicit empty string restores the default
       // embedded workspace; omission would preserve the previous override.
       retrieval.linkBaseUrl = linkBaseUrl
@@ -1019,6 +1043,29 @@ window.__ModuleLoader__.load({
         return { upstream: id(form.upstream), retrieval }
       }
       return { retrieval }
+    }
+
+    /**
+     * Keep the common path minimal: changing only the embedded WeKnora
+     * address must not rewrite legacy retrieval settings or clear a saved
+     * manual key. Only when a retrieval field actually changed do we send the
+     * explicit retrieval block again.
+     */
+    function buildAdminSaveRequest(form, snapshot, managedCredential) {
+      const savedForm = {
+        ...adminFormFromSettings(snapshot?.settings),
+        upstream: String(snapshot?.upstreamUrl || ''),
+      }
+      const current = String(form?.upstream || '').trim()
+      const savedUpstream = String(snapshot?.upstreamUrl || '')
+      const upstreamChanged = current !== savedUpstream
+      const retrievalChanged = adminFormSignature(
+        { ...form, upstream: savedForm.upstream },
+        managedCredential,
+      ) !== adminFormSignature(savedForm, managedCredential)
+      if (!retrievalChanged && !upstreamChanged) return null
+      if (!retrievalChanged) return { upstream: current }
+      return buildAdminRequestPayload(form, { managedCredential, includeUpstream: upstreamChanged })
     }
 
     function adminErrorKey(code, fallback = 'configSaveFailed') {
@@ -1743,6 +1790,34 @@ window.__ModuleLoader__.load({
 .dsh-weknora-savebar-hint { color: var(--dsw-alias-label-secondary); font-size: 11px; line-height: 1.6; }
 .dsh-weknora-savebar-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .dsh-weknora-savebar .dsh-weknora-config-msg { margin-top: 10px; margin-bottom: 0; }
+.dsh-weknora-simple-hero {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 12px 18px;
+  padding: 18px; border: 1px solid var(--dsw-alias-border-l1); border-radius: 10px;
+  background: var(--dsw-alias-bg-layer-1);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--dsw-alias-brand-primary) 5%, var(--dsw-alias-bg-base)), var(--dsw-alias-bg-base) 54%);
+}
+.dsh-weknora-simple-hero-copy { min-width: 0; }
+.dsh-weknora-simple-kicker { margin-bottom: 3px; color: var(--dsw-alias-brand-primary); font-size: 11px; font-weight: 600; line-height: 1.5; letter-spacing: .02em; }
+.dsh-weknora-simple-title-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.dsh-weknora-simple-title-row .dsh-weknora-admin-title { font-size: 18px; line-height: 1.35; letter-spacing: -.01em; }
+.dsh-weknora-simple-hero .dsh-weknora-admin-desc { max-width: 720px; margin-top: 6px; font-size: 12.5px; }
+.dsh-weknora-simple-hero-actions { flex: none; display: flex; align-items: center; gap: 8px; }
+.dsh-weknora-simple-card { padding: 16px; }
+.dsh-weknora-simple-card-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px 14px; }
+.dsh-weknora-simple-card-title { margin: 0; font-size: 13px; font-weight: 600; line-height: 1.5; color: var(--dsw-alias-label-primary); }
+.dsh-weknora-simple-callout { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.dsh-weknora-simple-callout .dsh-weknora-config-msg { margin: 0; }
+.dsh-weknora-simple-callout .dsh-weknora-admin-note { margin: 0; }
+.dsh-weknora-simple-address .dsh-weknora-config-field { margin-top: 12px; }
+.dsh-weknora-simple-address .dsh-weknora-config-input { width: 100%; box-sizing: border-box; }
+.dsh-weknora-simple-advanced { padding: 12px 16px; border: 1px solid var(--dsw-alias-border-l1); border-radius: 10px; background: var(--dsw-alias-bg-base); }
+.dsh-weknora-simple-advanced > summary { width: fit-content; color: var(--dsw-alias-label-secondary); font-size: 12px; font-weight: 600; line-height: 1.6; cursor: pointer; }
+.dsh-weknora-simple-advanced[open] > summary { margin-bottom: 8px; color: var(--dsw-alias-label-primary); }
+.dsh-weknora-simple-advanced-stack { display: flex; flex-direction: column; gap: 12px; }
+.dsh-weknora-simple-advanced-stack .dsh-weknora-panel { padding: 0; border: 0; border-radius: 0; background: transparent; }
+.dsh-weknora-simple-advanced-stack .dsh-weknora-panel > .dsh-weknora-panel-head { margin-bottom: 12px; }
+.dsh-weknora-simple-advanced-stack .dsh-weknora-panel > .dsh-weknora-panel-head .dsh-weknora-panel-title { font-size: 13px; }
+.dsh-weknora-simple-advanced-stack .dsh-weknora-subsection:first-child { margin-top: 0; }
 @media (max-width: 640px) {
   .dsh-weknora-admin-grid, .dsh-weknora-admin-check-grid { grid-template-columns: 1fr; }
   .dsh-weknora-admin-row > .dsh-weknora-config-field { flex-basis: 100%; }
@@ -1754,6 +1829,8 @@ window.__ModuleLoader__.load({
   .dsh-weknora-savebar { bottom: 4px; padding: 11px 12px; }
   .dsh-weknora-savebar-actions { width: 100%; }
   .dsh-weknora-savebar-actions .dsh-weknora-config-save { flex: 1 1 auto; width: auto; }
+  .dsh-weknora-simple-hero { flex-direction: column; padding: 14px; }
+  .dsh-weknora-simple-hero-actions { align-self: flex-start; }
 }
 `
 
@@ -2051,10 +2128,12 @@ window.__ModuleLoader__.load({
       const [message, setMessage] = React.useState(null)
       const [confirmManaged, setConfirmManaged] = React.useState(false)
       const [confirmRevoke, setConfirmRevoke] = React.useState(false)
+      const [manualSwitchOpen, setManualSwitchOpen] = React.useState(false)
       const [activeTab, setActiveTab] = React.useState('connection')
       const [manualOpen, setManualOpen] = React.useState(false)
       const [kbFilter, setKbFilter] = React.useState('')
       const [controlOpen, setControlOpen] = React.useState(false)
+      const [advancedOpen, setAdvancedOpen] = React.useState(false)
 
       React.useEffect(() => {
         let alive = true
@@ -2063,9 +2142,11 @@ window.__ModuleLoader__.load({
         setBusy(null)
         setConfirmManaged(false)
         setConfirmRevoke(false)
+        setManualSwitchOpen(false)
         setManualOpen(false)
         setKbFilter('')
         setControlOpen(false)
+        setAdvancedOpen(false)
         fetch(`${CONFIG_PATH}?settings=${Date.now()}_${attempt}`, {
           method: 'GET', credentials: 'same-origin', cache: 'no-store',
           headers: { accept: 'application/json' },
@@ -2100,7 +2181,7 @@ window.__ModuleLoader__.load({
       const ownerReady = authenticatedWorkspace && workspace.canProvision === true
       const dirty = adminFormSignature(form, managedCredential) !== baseline
       const locked = busy !== null || !editable
-      const provisionReady = form.enabled === true && String(form.baseUrl || '').trim() === ''
+      const provisionReady = form.enabled === true
       const noticeRole = message?.tone === 'error' ? 'alert' : 'status'
       const visibleBases = snapshot?.provision?.knowledgeBases || []
       const knownIds = new Set(visibleBases.map((base) => base.id))
@@ -2203,6 +2284,7 @@ window.__ModuleLoader__.load({
         setBaseline(adminFormSignature(initial, managedCredential))
         setConfirmManaged(false)
         setConfirmRevoke(false)
+        setManualSwitchOpen(false)
         setMessage(null)
       }
       function scheduleReload() {
@@ -2228,12 +2310,14 @@ window.__ModuleLoader__.load({
       function showError(key) {
         const tab = adminErrorTab(key)
         if (tab) setActiveTab(tab)
+        if (tab && tab !== 'connection') setAdvancedOpen(true)
         setMessage({ tone: 'error', key })
       }
       function errorMessage(code, fallback) {
         const key = adminErrorKey(code, fallback)
         const tab = adminErrorTab(key)
         if (tab) setActiveTab(tab)
+        if (tab && tab !== 'connection') setAdvancedOpen(true)
         setMessage({ tone: 'error', key })
       }
 
@@ -2247,10 +2331,10 @@ window.__ModuleLoader__.load({
           const address = validateFrontendAddress(upstream)
           if (!address.ok) { showError(address.key); return }
         }
-        if (!dirty) { setMessage({ tone: 'info', key: 'configUnchanged' }); return }
+        const payload = buildAdminSaveRequest(form, snapshot, managedCredential)
+        if (!payload) { setMessage({ tone: 'info', key: 'configUnchanged' }); return }
         setBusy('save')
         setMessage(null)
-        const payload = buildAdminRequestPayload(form, { managedCredential, includeUpstream: true })
         const result = await sendConfig('PUT', payload)
         if (!result) { setBusy(null); errorMessage('', 'configSaveFailed'); return }
         if (result.response.ok && result.data?.ok === true) {
@@ -2268,12 +2352,17 @@ window.__ModuleLoader__.load({
 
       async function authorize() {
         if (locked || !confirmManaged) return
-        const checked = validateAdminForm(form, { managedCredential, forProvision: true })
+        const provisionForm = { ...form, baseUrl: '' }
+        const checked = validateAdminForm(provisionForm, { managedCredential, forProvision: true })
         if (!checked.ok) { showError(checked.key); return }
         if (!ownerReady) { setMessage({ tone: 'error', key: 'adminNeedOwner' }); return }
         setBusy('authorize')
         setMessage({ tone: 'info', key: 'adminManagedProgress' })
-        const payload = { action: 'authorize', retrieval: buildAdminRequestPayload(form, { managedCredential: true }).retrieval }
+        const payload = {
+          action: 'authorize',
+          retrieval: buildAdminRequestPayload(provisionForm, { managedCredential: true }).retrieval,
+          ...(hasManualKey ? { replaceManual: true } : {}),
+        }
         const result = await sendConfig('POST', payload)
         if (!result) { setBusy(null); errorMessage('', 'adminProvisionFailed'); return }
         if (result.response.ok && result.data?.ok === true) {
@@ -2282,6 +2371,7 @@ window.__ModuleLoader__.load({
           setBaseline(adminFormSignature(savedForm, managedCredential))
           setConfirmManaged(false)
           setConfirmRevoke(false)
+          setManualSwitchOpen(false)
           setBusy(null)
           setMessage({ tone: 'success', key: 'adminManageDone' })
           scheduleReload()
@@ -2330,6 +2420,7 @@ window.__ModuleLoader__.load({
           setBaseline(adminFormSignature(initial, next.settings.managedCredential))
           setConfirmManaged(false)
           setConfirmRevoke(false)
+          setManualSwitchOpen(false)
           const meta = retrievalMeta(next.retrieval.status)
           setBusy(null)
           setMessage({
@@ -2406,78 +2497,27 @@ window.__ModuleLoader__.load({
         h('span', { className: 'dsh-weknora-stat-value', title: value }, value),
         note ? h('span', { className: 'dsh-weknora-stat-note' }, note) : null)
 
-      const summary = h('section', { className: 'dsh-weknora-admin-card dsh-weknora-summary' },
-        h('div', { className: 'dsh-weknora-summary-head' },
-          h('div', { className: 'dsh-weknora-summary-copy' },
-            h('div', { className: 'dsh-weknora-summary-kicker' }, t('adminTag')),
-            h('div', { className: 'dsh-weknora-summary-title-row' },
-              h('h3', { className: 'dsh-weknora-admin-title' }, t('adminStatusTitle')),
-              h('span', { className: `dsh-weknora-status-pill ${statusClass}` }, t(retrievalInfo.label))),
-            h('p', { className: 'dsh-weknora-admin-desc' }, t('adminStatusDesc'))),
-          h('div', { className: 'dsh-weknora-summary-actions' },
-            h('button', {
-              type: 'button', className: 'dsh-weknora-config-save is-secondary is-small',
-              disabled: locked || dirty || busy === 'check',
-              title: dirty ? t('adminTestDirtyHint') : undefined,
-              onClick: recheck,
-            }, t(busy === 'check' ? 'adminTesting' : 'adminTestConnection')))),
-        h('div', { className: 'dsh-weknora-overview' },
-          stat('adminOverviewCredential', credentialValue, credentialNote),
-          stat('adminOverviewTools', toolsValue),
-          stat('adminOverviewScope', scopeValue, scopeNote)),
-        !editable ? statusMessage('warning', 'configUnavailable') : null)
+      const summary = h('section', { className: 'dsh-weknora-simple-hero' },
+        h('div', { className: 'dsh-weknora-simple-hero-copy' },
+          h('div', { className: 'dsh-weknora-simple-kicker' }, t('adminTag')),
+          h('div', { className: 'dsh-weknora-simple-title-row' },
+            h('h3', { className: 'dsh-weknora-admin-title' }, t('adminStatusTitle')),
+            h('span', { className: `dsh-weknora-status-pill ${statusClass}` }, t(retrievalInfo.label))),
+          h('p', { className: 'dsh-weknora-admin-desc' }, t('adminStatusDesc'))),
+        h('div', { className: 'dsh-weknora-simple-hero-actions' },
+          h('button', {
+            type: 'button', className: 'dsh-weknora-config-save is-secondary is-small',
+            disabled: locked || dirty || busy === 'check',
+            title: dirty ? t('adminTestDirtyHint') : undefined,
+            onClick: recheck,
+          }, t(busy === 'check' ? 'adminTesting' : 'adminTestConnection'))))
 
-      const tabDefs = [
-        {
-          id: 'connection', label: 'adminTabConnection',
-          badge: !settings.credentialSaved ? '!' : null, warn: !settings.credentialSaved,
-        },
-        {
-          id: 'capabilities', label: 'adminTabCapabilities', badge: String(toolCount),
-          warn: managementSyncNeeded || controlSyncNeeded,
-        },
-        {
-          id: 'scope', label: 'adminTabScope',
-          badge: form.knowledgeBaseIds.length > 0 ? String(form.knowledgeBaseIds.length) : t('adminScopeBadgeAll'),
-          warn: false,
-        },
-        { id: 'advanced', label: 'adminTabAdvanced', badge: null, warn: false },
-      ]
-      function handleTabKey(event, index) {
-        let next = index
-        if (event.key === 'ArrowRight') next = (index + 1) % tabDefs.length
-        else if (event.key === 'ArrowLeft') next = (index - 1 + tabDefs.length) % tabDefs.length
-        else if (event.key === 'Home') next = 0
-        else if (event.key === 'End') next = tabDefs.length - 1
-        else return
-        event.preventDefault()
-        const nextId = tabDefs[next].id
-        setActiveTab(nextId)
-        document.getElementById(`dsh-weknora-tab-${nextId}`)?.focus()
-      }
-      const tabBar = h('div', {
-        className: 'dsh-weknora-tabs', role: 'tablist', 'aria-label': t('adminTabsLabel'),
-      }, tabDefs.map((tab, index) => h('button', {
-        key: tab.id, id: `dsh-weknora-tab-${tab.id}`, type: 'button', role: 'tab',
-        className: `dsh-weknora-tab${activeTab === tab.id ? ' is-active' : ''}`,
-        'aria-selected': activeTab === tab.id,
-        'aria-controls': `dsh-weknora-panel-${tab.id}`,
-        tabIndex: activeTab === tab.id ? 0 : -1,
-        onClick: () => setActiveTab(tab.id),
-        onKeyDown: (event) => handleTabKey(event, index),
-      }, t(tab.label), tab.badge
-        ? h('span', { className: `dsh-weknora-tab-badge${tab.warn ? ' is-warn' : ''}` }, tab.badge)
-        : null)))
-
-      const panelProps = (id) => ({
-        role: 'tabpanel', id: `dsh-weknora-panel-${id}`, 'aria-labelledby': `dsh-weknora-tab-${id}`,
-        className: 'dsh-weknora-panel',
-      })
+      const panelProps = () => ({ className: 'dsh-weknora-panel' })
       const panelHead = (titleKey, descKey) => h('div', { className: 'dsh-weknora-panel-head' },
         h('h4', { className: 'dsh-weknora-panel-title' }, t(titleKey)),
         h('p', { className: 'dsh-weknora-panel-desc' }, t(descKey)))
 
-      const managedSection = ownerReady && !hasManualKey
+      const managedSection = ownerReady && (!hasManualKey || manualSwitchOpen)
         ? h('section', { className: 'dsh-weknora-subsection' },
             h('div', { className: 'dsh-weknora-subsection-title-row' },
               h('h4', { className: 'dsh-weknora-subsection-title' }, t('adminManagedTitle')),
@@ -2495,8 +2535,6 @@ window.__ModuleLoader__.load({
               h('p', { className: 'dsh-weknora-admin-note' }, t('adminManagedKbHint')),
               managedCredential ? h('p', { className: 'dsh-weknora-admin-note' }, t('adminRotateHint')) : null),
             !form.enabled ? statusMessage('warning', 'adminNeedEnable') : null,
-            String(form.baseUrl || '').trim() !== ''
-              ? h('p', { className: 'dsh-weknora-admin-note' }, t('adminNeedDefaultEndpoint')) : null,
             h('div', { style: { marginTop: '12px' } },
               h('label', { className: 'dsh-weknora-admin-check' },
                 h('input', {
@@ -2880,32 +2918,98 @@ window.__ModuleLoader__.load({
               (value) => update({ toolPrefix: value }), { inputMode: 'text' }),
             numericField('dsh-weknora-tenant-id', 'adminTenantId', form.tenantId,
               (value) => update({ tenantId: value })))),
-        h('div', { className: 'dsh-weknora-subsection' },
-          h('h5', { className: 'dsh-weknora-subsection-title' }, t('adminAdvancedFrontendTitle')),
-          h('div', { className: 'dsh-weknora-config-field' },
-            h('label', { className: 'dsh-weknora-config-label', htmlFor: 'dsh-weknora-config-upstream' }, t('adminUpstreamLabel')),
-            h('input', {
-              id: 'dsh-weknora-config-upstream', name: 'upstream', type: 'text', inputMode: 'url',
-              className: 'dsh-weknora-config-input', value: form.upstream,
-              placeholder: t('configPlaceholder'), disabled: upstreamLocked,
-              spellCheck: false, autoComplete: 'off', autoCapitalize: 'off',
-              onChange: (event) => update({ upstream: event?.target?.value ?? '' }),
-            }),
-            h('p', { className: 'dsh-weknora-config-hint' }, t('adminUpstreamHint')),
-            managedCredential
-              ? h('p', { className: 'dsh-weknora-admin-note' }, t('configManagedLocked')) : null,
-            snapshot.upstreamUrl
-              ? h('p', { className: 'dsh-weknora-effective-url' },
-                  t('adminUpstreamEffective').replace('{url}', () => snapshot.upstreamUrl))
-              : null)))
+        )
+
+      const recheckButton = h('button', {
+        type: 'button', className: 'dsh-weknora-config-save is-secondary is-small',
+        disabled: locked || dirty || busy === 'check',
+        title: dirty ? t('adminTestDirtyHint') : undefined,
+        onClick: recheck,
+      }, t(busy === 'check' ? 'adminTesting' : 'adminTestConnection'))
+
+      const connectionCard = h('section', { className: 'dsh-weknora-admin-card dsh-weknora-simple-card' },
+        h('div', { className: 'dsh-weknora-simple-card-head' },
+          h('h4', { className: 'dsh-weknora-simple-card-title' }, t('adminSimpleConnectionTitle')),
+          h('span', {
+            className: `dsh-weknora-admin-pill ${settings.credentialSaved ? 'is-good' : 'is-warn'}`,
+          }, t(managedCredential ? 'adminCredentialManaged'
+            : settings.credentialSaved ? 'adminCredentialSaved' : 'adminCredentialMissing'))),
+        identity,
+        !session.authenticated
+          ? h('div', { className: 'dsh-weknora-simple-callout' },
+              statusMessage('info', 'adminSignedOut'),
+              h('p', { className: 'dsh-weknora-admin-note' }, t('adminSignedOutHint')),
+              h('div', { className: 'dsh-weknora-admin-actions' }, recheckButton))
+          : !authenticatedWorkspace
+            ? statusMessage('warning', 'adminNoWorkspace')
+            : hasManualKey
+              ? h(React.Fragment, null,
+                  h('div', { className: 'dsh-weknora-simple-callout' },
+                    h('strong', { className: 'dsh-weknora-simple-card-title' }, t('adminSimpleManualTitle')),
+                    h('p', { className: 'dsh-weknora-admin-note' }, t('adminSimpleManualHint')),
+                    ownerReady
+                      ? h('div', { className: 'dsh-weknora-admin-actions' },
+                          h('button', {
+                            type: 'button', className: 'dsh-weknora-config-save is-secondary is-small',
+                            disabled: locked || dirty || manualSwitchOpen,
+                            onClick: () => setManualSwitchOpen(true),
+                          }, t('adminSimpleSwitchAuto'))) : null,
+                    manualSwitchOpen
+                      ? h('p', { className: 'dsh-weknora-admin-note' }, t('adminSimpleSwitchAutoNote')) : null),
+                  manualSwitchOpen ? managedSection : null)
+              : !ownerReady
+                ? h('div', { className: 'dsh-weknora-simple-callout' },
+                    statusMessage('warning', 'adminNeedOwner'),
+                    h('p', { className: 'dsh-weknora-admin-note' }, t('adminSimpleNeedOwnerHint')),
+                    h('div', { className: 'dsh-weknora-admin-actions' }, recheckButton))
+                : managedSection)
+
+      const addressCard = h('section', { className: 'dsh-weknora-admin-card dsh-weknora-simple-card dsh-weknora-simple-address' },
+        h('div', { className: 'dsh-weknora-simple-card-head' },
+          h('div', null,
+            h('h4', { className: 'dsh-weknora-simple-card-title' }, t('adminSimpleAddressTitle')),
+            h('p', { className: 'dsh-weknora-admin-desc' }, t('adminSimpleAddressDesc'))),
+          managedCredential
+            ? h('span', { className: 'dsh-weknora-admin-pill is-good' }, t('adminManagedActive')) : null),
+        h('div', { className: 'dsh-weknora-config-field' },
+          h('label', { className: 'dsh-weknora-config-label', htmlFor: 'dsh-weknora-config-upstream' }, t('adminUpstreamLabel')),
+          h('input', {
+            id: 'dsh-weknora-config-upstream', name: 'upstream', type: 'text', inputMode: 'url',
+            className: 'dsh-weknora-config-input', value: form.upstream,
+            placeholder: t('configPlaceholder'), disabled: upstreamLocked,
+            spellCheck: false, autoComplete: 'off', autoCapitalize: 'off',
+            onChange: (event) => update({ upstream: event?.target?.value ?? '' }),
+          }),
+          h('p', { className: 'dsh-weknora-config-hint' }, t('adminUpstreamHint'))),
+        managedCredential
+          ? h('p', { className: 'dsh-weknora-admin-note' }, t('configManagedLocked')) : null,
+        snapshot.upstreamUrl
+          ? h('p', { className: 'dsh-weknora-effective-url' },
+              t('adminUpstreamEffective').replace('{url}', () => snapshot.upstreamUrl))
+          : null)
+
+      const advanced = h('details', {
+        className: 'dsh-weknora-simple-advanced',
+        open: advancedOpen,
+        onToggle: (event) => setAdvancedOpen(Boolean(event?.currentTarget?.open)),
+      },
+        h('summary', null, t('adminSimpleAdvanced')),
+        h('p', { className: 'dsh-weknora-admin-note', style: { marginTop: 0 } }, t('adminSimpleAdvancedHint')),
+        h('div', { className: 'dsh-weknora-simple-advanced-stack' },
+          capabilitiesPanel,
+          scopePanel,
+          advancedPanel,
+          h('div', { className: 'dsh-weknora-subsection' },
+            h('h4', { className: 'dsh-weknora-subsection-title' }, t('adminSimpleLegacyAuth')),
+            manualPanel)))
 
       return h('section', { className: 'dsh-weknora-admin', 'aria-label': t('adminStatusTitle') },
         h('style', { dangerouslySetInnerHTML: { __html: CONFIG_CSS } }),
         summary,
-        tabBar,
-        activeTab === 'connection' ? connectionPanel
-          : activeTab === 'capabilities' ? capabilitiesPanel
-            : activeTab === 'scope' ? scopePanel : advancedPanel,
+        !editable ? statusMessage('warning', 'configUnavailable') : null,
+        connectionCard,
+        addressCard,
+        advanced,
         dirty || message
           ? h('div', { className: 'dsh-weknora-savebar' },
               h('div', { className: 'dsh-weknora-savebar-main' },
@@ -2992,7 +3096,7 @@ window.__ModuleLoader__.load({
         buildProxyUrl, normalizeRetrievalSnapshot, retrievalMeta,
         validateFrontendAddress, CONFIG_SAVE_ERROR_KEYS, ZH, EN,
         normalizeAdminSnapshot, adminFormFromSettings, validateAdminForm, buildAdminRequestPayload, adminErrorKey,
-        adminErrorTab, toggleKnowledgeBaseSelection,
+        adminErrorTab, toggleKnowledgeBaseSelection, buildAdminSaveRequest,
       }
     }
 
