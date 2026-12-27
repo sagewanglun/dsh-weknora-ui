@@ -11,7 +11,7 @@
 - **企业知识与项目经验分开**：WeKnora 负责共享的企业文档、规范和 Wiki；项目经验、工作过程与个人偏好由 DSH 自己的会话/记忆机制负责，插件不把检索结果写成经验，也不管理记忆。
 - **真正按需，不向每轮注入**：没有 `agent/pre-step` 钩子、Wiki 目录简报、自动摘录或独立的「问知识库」输入框按钮。模型是否搜索、何时读取下一份来源由任务决定；没有调用工具时，插件不会自动发送查询或向模型附加上下文。
 - **项目与会话级范围绑定**：按工作区目录或 DSH 会话限制工具可查的知识库。绑定只影响检索授权范围，不会把路径、简报或知识正文推送进提示词。
-- **可核验的引用**：文档返回标题、知识库、`knowledgeId`、分块和页码；Wiki 返回标题、`knowledgeBaseId`、slug、版本、状态、更新时间、最后编辑来源与新鲜度提示。
+- **可核验的引用**：文档返回标题、知识库、`knowledgeId`、分块和页码；Wiki 返回标题、`knowledgeBaseId`、slug、版本、状态、更新时间、最后编辑来源与新鲜度提示。引用默认显示为可复制的文本/行内代码，不把知识标识伪造成可点击链接。
 - **设置页与托管凭据**：地址、独立检索 API、知识库范围、知识库管理开关、完全控制开关、凭据和项目/会话绑定均在 DSH 插件详情页管理，也可使用 YAML。支持组织所有者确认后创建或同步托管 API Key（默认仅 `retrieve`；开启管理时增加 `ingest` 与 `manage_kbs`；显式开启完全控制时改为 `full_access`），以及手动 Key。
 
 > 这是独立的第三方 DSH 插件，不修改 WeKnora 数据库或 DSH 安装目录。只有模型调用检索工具、或你在配置页执行授权/吊销等操作时，才会联系相应服务。检索结果是外部资料，不是 LLM 生成的结论，也不保证覆盖所有 Wiki 响应变体。WeKnora 内置 Wiki 搜索是字面匹配而非语义检索；插件的领域词扩展只能提高常见自然语言问题的召回率，不能替代精确术语或完整阅读。
@@ -34,8 +34,8 @@ dsh plugin --profile web add dsh-weknora-ui
 从源码本地打包：
 
 ```sh
-  pnpm pack                       # 生成 dsh-weknora-ui-0.8.0.tgz；prepack 会运行语法检查与测试
-  dsh plugin --profile web add ./dsh-weknora-ui-0.8.0.tgz
+  pnpm pack                       # 生成 dsh-weknora-ui-0.8.1.tgz；prepack 会运行语法检查与测试
+  dsh plugin --profile web add ./dsh-weknora-ui-0.8.1.tgz
 ```
 
 将 `web` 换成实际 profile；也可以在 DSH 插件管理器安装/启用。包不含 `node_modules`、测试或本机配置；运行时依赖 `@wxg-prc-cpg/dsh-weknora` 由包管理器安装。
@@ -125,6 +125,7 @@ WeKnora 企业文档检索支持关键词与语义混合，但内置 Wiki 搜索
 
 - 企业文档引用含 `ref`、`source: "document"`、`title`、`knowledgeId`、`knowledgeBaseId`、可选文件名/更新时间、`fetchedAt` 与 `freshness`。搜索命中与分页结果还包含分块信息、`readAction`/`nextActions`；已知更新时间及过期（超过 180 天）核验提示会直接显示在模型可见正文中。
 - Wiki 引用含 `ref`、`source: "wiki"`、标题、知识库 ID、slug、可选 `pageType`/`status`/`version`/`lastEditSource`/`updatedAt`、`fetchedAt` 与 `freshness`。
+- 模型被要求以纯文本或行内代码呈现引用（如 `《标题》（knowledgeId: …）`），不得自行拼接 `weknora://` 或猜测网页地址。DSH 会打开真实 `http(s)` 链接或存在的本地路径，但不会替自定义 URI 提供打开动作；因此可追溯的引用标识不依赖点击跳转。只有工具明确返回或已经实时验证的完整地址才可写成可点击链接。
 - 只有当服务端明确返回时才保留版本、状态和最后编辑来源；缺失标为未知，不凭空推断。只有 `published` 被视为已发布，`draft`/`archived` 会在输出中提示核验。
 - 可解析 `updatedAt` 时 `freshness.ageDays` 为距今整天数，超过 180 天 `stale: true`；解析失败时均为 `null`（未知）。新鲜度是提示，不是内容真实性评分；涉及当前代码时应回查实时工作区、配置、测试或运行结果。
 - 搜索响应明确区分 `found`（命中）、`partial`（至少一个来源失败，只能据成功来源回答）与 `empty`（零命中）；`sources` 给出各来源的 `status`、`count` 与失败错误码。`facets` 只统计本次返回的证据卡与 Wiki 候选；`nextActions` 给出读取、范围调整、精确重试、重试或改写查询等可执行建议，并在模型可见正文中渲染成「建议下一步」。这些是模型行为提示，不会自动触发第二次请求。
@@ -191,7 +192,7 @@ WeKnora 企业文档检索支持关键词与语义混合，但内置 Wiki 搜索
 | `scope.projects` | `[]`，最多 100 项 | `{ path, label?, knowledgeBaseIds }`；`path` 为绝对路径，平台规范化后不可重复；`label` 最多 80 字符 |
 | `scope.sessions` | `[]`，最多 100 项 | `{ sessionId, label?, knowledgeBaseIds }`；会话 ID 非空且唯一，最多 256 字符；`label` 最多 80 字符；空范围列表继承 |
 
-`tools`、`chatTimeoutMs`、`resourceUrls` 仅保留为兼容官方客户端的内部值，不是用户可调开关；默认模型面固定为三个只读工具，显式开启 `management.enabled` 后再增加三个管理工具，显式开启 `control.enabled` 后再增加一个工作区 API 工具，没有 `ask`、Wiki 专用工具或 `auto`。**从 0.3.x 升级** 时，旧 `context.projects/sessions` 会迁移为 `scope`，旧 `wiki.maxReadChars` 迁移为顶层 `maxReadChars`；旧 `auto`、`context.enabled/injectBrief/timeoutMs`、`wiki.enabled` 与逐工具开关不再生效也不写回。下次保存时，旧自动注入配置被清理，项目和会话允许范围继续生效。若旧 `context.enabled` 曾设为 `false`，迁移仍保留其中的显式绑定；需要停用某条绑定时从新设置中移除即可。**从 0.4.x 升级** 时未设置 `management.enabled` 会继承为 `false`，原检索工具与托管只读 Key 保持不变。**从 0.5.x 升级** 时未设置 `control.enabled` 会继承为 `false`，不改变托管 Key 权限；只有在用户明确确认并同步后，插件才会把托管 Key 改为 `full_access`。**从 0.6.4 升级到 0.6.6** 仅重排设置界面并增加状态概览、搜索过滤、草稿保存条、离开保护与防止取消最后一个知识库时意外扩大范围；不改配置字段、凭据或检索行为。**0.6.7** 将英文文档纳入发布包；不改配置字段、凭据或运行行为。**0.8.0** 增加文档证据卡、分面、`retrieval` 策略选择、更完整的可执行建议与源码仓库内的真实只读评测脚本；不新增用户配置字段，不改变凭据或知识库权限。`evidence`、`facets`、`retrieval` 是新增响应字段；`documents` 仍为分块数组。
+`tools`、`chatTimeoutMs`、`resourceUrls` 仅保留为兼容官方客户端的内部值，不是用户可调开关；默认模型面固定为三个只读工具，显式开启 `management.enabled` 后再增加三个管理工具，显式开启 `control.enabled` 后再增加一个工作区 API 工具，没有 `ask`、Wiki 专用工具或 `auto`。**从 0.3.x 升级** 时，旧 `context.projects/sessions` 会迁移为 `scope`，旧 `wiki.maxReadChars` 迁移为顶层 `maxReadChars`；旧 `auto`、`context.enabled/injectBrief/timeoutMs`、`wiki.enabled` 与逐工具开关不再生效也不写回。下次保存时，旧自动注入配置被清理，项目和会话允许范围继续生效。若旧 `context.enabled` 曾设为 `false`，迁移仍保留其中的显式绑定；需要停用某条绑定时从新设置中移除即可。**从 0.4.x 升级** 时未设置 `management.enabled` 会继承为 `false`，原检索工具与托管只读 Key 保持不变。**从 0.5.x 升级** 时未设置 `control.enabled` 会继承为 `false`，不改变托管 Key 权限；只有在用户明确确认并同步后，插件才会把托管 Key 改为 `full_access`。**从 0.6.4 升级到 0.6.6** 仅重排设置界面并增加状态概览、搜索过滤、草稿保存条、离开保护与防止取消最后一个知识库时意外扩大范围；不改配置字段、凭据或检索行为。**0.6.7** 将英文文档纳入发布包；不改配置字段、凭据或运行行为。**0.8.0** 增加文档证据卡、分面、`retrieval` 策略选择、更完整的可执行建议与源码仓库内的真实只读评测脚本；不新增用户配置字段，不改变凭据或知识库权限。`evidence`、`facets`、`retrieval` 是新增响应字段；`documents` 仍为分块数组。**0.8.1** 修复运行时技能缺 `source` 导致加载失败，并禁止模型把知识标识生成为无效链接；不新增用户配置字段，不改变检索、凭据或知识库权限。
 
 **独立检索地址**：`retrieval.baseUrl` 可指向另一主机或端口的 WeKnora API；状态探测使用该地址而不是内嵌前端地址。自动托管 Key 只在默认共享端点可用；独立远程服务请使用手动 Key。模型工具只使用 `retrieval.apiKey`，不使用 iframe 登录 Cookie。
 
