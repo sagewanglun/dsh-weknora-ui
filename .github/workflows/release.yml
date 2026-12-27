@@ -1,0 +1,36 @@
+name: Release plugin package
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out tagged source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Run tests and build plugin tarball
+        run: |
+          node --test test/*.test.mjs
+          npm pack --ignore-scripts
+
+      - name: Publish GitHub Release with plugin asset
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$TAG" ./dsh-weknora-ui-*.tgz \
+            --verify-tag \
+            --generate-notes \
+            --title "dsh-weknora-ui $TAG"
