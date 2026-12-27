@@ -20,6 +20,7 @@ import {
 } from '@wxg-prc-cpg/dsh-weknora'
 import { applyUnifiedTools } from './unified-retrieval.js'
 import { applyManagementTools } from './knowledge-management.js'
+import { applyWorkspaceControlTools } from './workspace-control.js'
 import { registerResearchSkill, RESEARCH_SKILL_NAME } from './research-skill.js'
 import {
   createAuthSession,
@@ -120,6 +121,7 @@ function unusableRetrieval(status, reason, enabled) {
     enabled, configured: false, status, reason, tools: [], client: null, config: null, timeoutMs: 0,
     maxReadChars: 12000, scope: { projects: [], sessions: [] },
     management: { requested: false, enabled: false, managedCredential: false, managedCapabilities: [], needsAuthorization: false, needsDowngrade: false },
+    control: { requested: false, enabled: false, managedCredential: false, managedFullAccess: false, needsAuthorization: false, needsDowngrade: false },
   }
 }
 
@@ -143,7 +145,12 @@ export function createRetrievalRuntime(raw, gateway) {
     || (raw.management.enabled !== undefined && typeof raw.management.enabled !== 'boolean'))) {
     return unusableRetrieval('misconfigured', 'invalid_management', true)
   }
+  if (raw.control !== undefined && (!isRecord(raw.control)
+    || (raw.control.enabled !== undefined && typeof raw.control.enabled !== 'boolean'))) {
+    return unusableRetrieval('misconfigured', 'invalid_control', true)
+  }
   const managementRequested = raw.management?.enabled === true
+  const controlRequested = raw.control?.enabled === true
 
   let apiKey
   let baseUrl
@@ -198,13 +205,22 @@ export function createRetrievalRuntime(raw, gateway) {
     ? MANAGEMENT_CAPABILITIES.filter((capability) => raw.managed.capabilities.includes(capability))
     : []
   const managedHasManagement = MANAGEMENT_CAPABILITIES.every((capability) => managedCapabilities.includes(capability))
+  const managedFullAccess = managedCredential && raw.managed.fullAccess === true
   const management = {
     requested: managementRequested,
-    enabled: managementRequested && (!managedCredential || managedHasManagement),
+    enabled: managementRequested && (!managedCredential || managedFullAccess || managedHasManagement),
     managedCredential,
     managedCapabilities,
-    needsAuthorization: managedCredential && managementRequested && !managedHasManagement,
-    needsDowngrade: managedCredential && !managementRequested && managedHasManagement,
+    needsAuthorization: managedCredential && managementRequested && !managedFullAccess && !managedHasManagement,
+    needsDowngrade: managedCredential && !managementRequested && managedHasManagement && !managedFullAccess,
+  }
+  const control = {
+    requested: controlRequested,
+    enabled: controlRequested && (!managedCredential || managedFullAccess),
+    managedCredential,
+    managedFullAccess,
+    needsAuthorization: managedCredential && controlRequested && !managedFullAccess,
+    needsDowngrade: managedCredential && !controlRequested && managedFullAccess,
   }
   return {
     enabled: true,
@@ -220,6 +236,7 @@ export function createRetrievalRuntime(raw, gateway) {
     maxReadChars: knowledge.maxReadChars,
     scope: knowledge.scope,
     management,
+    control,
   }
 }
 
@@ -532,12 +549,18 @@ export function apply(ctx, config) {
     : undefined
   if (retrievalRuntime.configured) {
     retrievalRuntime.tools = applyUnifiedTools(ctx, retrievalRuntime)
-    if (retrievalRuntime.management?.enabled) {
+    if (retrievalRuntime.management?.enabled || retrievalRuntime.control?.enabled) {
       retrievalRuntime.tools.push(...applyManagementTools(ctx, retrievalRuntime))
+    }
+    if (retrievalRuntime.control?.enabled) {
+      retrievalRuntime.tools.push(...applyWorkspaceControlTools(ctx, retrievalRuntime))
     }
     ctx.logger?.info?.(`dsh-weknora-ui: unified on-demand knowledge enabled (${retrievalRuntime.tools.join(', ')})`)
     if (retrievalRuntime.management?.requested && !retrievalRuntime.management.enabled) {
       ctx.logger?.warn?.('dsh-weknora-ui: knowledge-base management requested but the managed key lacks permission; re-authorize to synchronize it')
+    }
+    if (retrievalRuntime.control?.requested && !retrievalRuntime.control.enabled) {
+      ctx.logger?.warn?.('dsh-weknora-ui: full workspace control requested but the managed key is not full_access; re-authorize to synchronize it')
     }
     if (registerResearchSkill(ctx, retrievalRuntime)) {
       ctx.logger?.info?.(`dsh-weknora-ui: on-demand research guidance registered (${RESEARCH_SKILL_NAME})`)
@@ -678,6 +701,7 @@ export function apply(ctx, config) {
                     knowledgeBaseIds: settings.knowledgeBaseIds,
                     rotate,
                     management: settings.management.enabled === true,
+                    control: settings.control.enabled === true,
                   })
                 } catch (error) {
                   const code = provisioningErrorCode(error)

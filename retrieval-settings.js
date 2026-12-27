@@ -6,6 +6,8 @@
  * tool call may use; they are not project-experience memory and never cause
  * prompt injection. Read-only retrieval is always available; three additional
  * knowledge-management operations are opt-in through `management.enabled`.
+ * Explicit owner-authorized full control is a separate, higher-risk opt-in
+ * through `control.enabled`; it requires a managed key with full_access.
  * Old per-tool switches and automatic-retrieval settings are deliberately not
  * part of the persisted schema anymore.
  */
@@ -185,6 +187,14 @@ export function normalizeRetrievalSettings(input, existing = {}) {
     }
     if (input.management.enabled !== undefined) management = input.management.enabled
   }
+  let control = existing.control?.enabled === true
+  if (input.control !== undefined) {
+    if (!record(input.control)
+      || (input.control.enabled !== undefined && typeof input.control.enabled !== 'boolean')) {
+      fail('invalid_control')
+    }
+    if (input.control.enabled !== undefined) control = input.control.enabled
+  }
 
   // Retained as fixed transport values for the official client. They are not
   // user-facing: this connector never registers ask/chat or resources.
@@ -218,6 +228,7 @@ export function normalizeRetrievalSettings(input, existing = {}) {
     ...(tenantId ? { tenantId } : {}),
     scope: options.scope,
     management: { enabled: management },
+    control: { enabled: control },
   }
 }
 
@@ -238,7 +249,9 @@ export function retrievalSettingsView(raw, runtime, gatewayOrigin) {
     ? KNOWN_CAPABILITIES.filter((capability) => source.managed.capabilities.includes(capability))
     : []
   const managedHasManagement = MANAGEMENT_CAPABILITIES.every((capability) => managedCapabilities.includes(capability))
+  const managedFullAccess = managed && source.managed.fullAccess === true
   const managementRequested = source.management?.enabled === true
+  const controlRequested = source.control?.enabled === true
   const projectRows = Array.isArray(runtime?.scope?.projects) ? runtime.scope.projects : Array.isArray(sourceScope.projects) ? sourceScope.projects : []
   const sessionRows = Array.isArray(runtime?.scope?.sessions) ? runtime.scope.sessions : Array.isArray(sourceScope.sessions) ? sourceScope.sessions : []
   return {
@@ -262,8 +275,14 @@ export function retrievalSettingsView(raw, runtime, gatewayOrigin) {
     management: {
       enabled: managementRequested,
       managedCapabilities,
-      needsAuthorization: managed && managementRequested && !managedHasManagement,
-      needsDowngrade: managed && !managementRequested && managedHasManagement,
+      needsAuthorization: managed && managementRequested && !managedFullAccess && !managedHasManagement,
+      needsDowngrade: managed && !managementRequested && managedHasManagement && !managedFullAccess,
+    },
+    control: {
+      enabled: controlRequested,
+      managedFullAccess,
+      needsAuthorization: managed && controlRequested && !managedFullAccess,
+      needsDowngrade: managed && !controlRequested && managedFullAccess,
     },
     scope: {
       projects: projectRows.filter((p) => record(p) && typeof p.path === 'string').map((p) => ({

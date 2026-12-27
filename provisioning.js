@@ -6,7 +6,8 @@
  * memory so this module can ask WeKnora who is signed in and, only after an
  * explicit action by that owner, mint a read-only API key for DSH by default. Knowledge
  * management is a separate opt-in grant; its key adds ingest/manage_kbs and
- * cannot carry a knowledge-base allowlist. Neither the login token nor the
+ * cannot carry a knowledge-base allowlist. A still higher, explicit full-control
+ * grant can mint a full_access workspace key. Neither the login token nor the
  * minted key is returned to the browser settings UI.
  */
 import { randomUUID } from 'node:crypto'
@@ -17,6 +18,7 @@ const MANAGEMENT = Object.freeze(['retrieve', 'ingest', 'manage_kbs'])
 const MAX_RESPONSE_CHARS = 2_000_000
 const KEY_NAME_PREFIX = 'DeepSeek Harness 只读检索'
 const MANAGEMENT_KEY_NAME_PREFIX = 'DeepSeek Harness 知识管理'
+const CONTROL_KEY_NAME_PREFIX = 'DeepSeek Harness 完全控制'
 
 export class ProvisionError extends Error {
   constructor(code, status = 0) {
@@ -225,14 +227,14 @@ function normalizeBaseIds(values) {
   return [...new Set(values.map((entry) => entry.trim()).filter(Boolean))]
 }
 
-export function managedKeyName(installationId, management = false) {
+export function managedKeyName(installationId, management = false, control = false) {
   if (typeof installationId !== 'string' || !/^[a-f0-9-]{36}$/i.test(installationId)) throw new ProvisionError('invalid_argument')
-  if (typeof management !== 'boolean') throw new ProvisionError('invalid_argument')
-  return `${management ? MANAGEMENT_KEY_NAME_PREFIX : KEY_NAME_PREFIX} · ${installationId.slice(0, 8)}`
+  if (typeof management !== 'boolean' || typeof control !== 'boolean') throw new ProvisionError('invalid_argument')
+  return `${control ? CONTROL_KEY_NAME_PREFIX : management ? MANAGEMENT_KEY_NAME_PREFIX : KEY_NAME_PREFIX} · ${installationId.slice(0, 8)}`
 }
 
 function ownedKeyNames(installationId) {
-  return [managedKeyName(installationId), managedKeyName(installationId, true)]
+  return [managedKeyName(installationId), managedKeyName(installationId, true), managedKeyName(installationId, false, true)]
 }
 
 function keyRows(payload) {
@@ -246,22 +248,24 @@ function keyRows(payload) {
  */
 export async function ensureManagedRetrievalKey({
   upstream, token, tenantId, workspaceName = '', managed: previous, knowledgeBaseIds,
-  rotate = false, management = false, fetchImpl = fetch, timeoutMs = 8000, now = Date.now,
+  rotate = false, management = false, control = false, fetchImpl = fetch, timeoutMs = 8000, now = Date.now,
 } = {}) {
   const workspaceId = numericId(tenantId)
-  if (!workspaceId || typeof token !== 'string' || !token || typeof management !== 'boolean') {
+  if (!workspaceId || typeof token !== 'string' || !token
+    || typeof management !== 'boolean' || typeof control !== 'boolean') {
     throw new ProvisionError('invalid_argument')
   }
   // WeKnora only lets a key create knowledge bases when its allowlist is empty
   // (all knowledge bases in this workspace). Read-only keys keep the narrower
   // configured allowlist.
-  const wantedBases = management ? [] : normalizeBaseIds(knowledgeBaseIds)
-  const capabilities = management ? MANAGEMENT : RETRIEVE
+  const fullAccess = control
+  const wantedBases = fullAccess || management ? [] : normalizeBaseIds(knowledgeBaseIds)
+  const capabilities = fullAccess ? [] : management ? MANAGEMENT : RETRIEVE
   const prior = previous && typeof previous === 'object' && previous.version === 1
     && numericId(previous.workspaceId) === workspaceId && typeof previous.installationId === 'string'
     && /^[a-f0-9-]{36}$/i.test(previous.installationId) ? previous : undefined
   const installationId = prior?.installationId ?? randomUUID()
-  const name = managedKeyName(installationId, management)
+  const name = managedKeyName(installationId, management, control)
   const ownedNames = ownedKeyNames(installationId)
   const collection = `tenants/${workspaceId}/api-keys`
   const rows = keyRows(await request(upstream, collection, { token, fetchImpl, timeoutMs }))
@@ -280,6 +284,7 @@ export async function ensureManagedRetrievalKey({
     workspaceName: text(workspaceName, 100),
     keyId,
     name,
+    fullAccess,
     capabilities,
     knowledgeBaseIds: Object.freeze(wantedBases),
     createdAt: typeof createdAt === 'string' && createdAt ? createdAt : stamp,
@@ -289,7 +294,7 @@ export async function ensureManagedRetrievalKey({
   if (old && !rotate) {
     await request(upstream, `${collection}/${encodeURIComponent(oldId)}`, {
       method: 'PUT', token, fetchImpl, timeoutMs,
-      body: { name, full_access: false, knowledge_base_ids: wantedBases, capabilities: [...capabilities] },
+      body: { name, full_access: fullAccess, knowledge_base_ids: wantedBases, capabilities: [...capabilities] },
     })
     return Object.freeze({ action: 'updated', managed: metadata(oldId, prior.createdAt) })
   }
@@ -310,7 +315,7 @@ export async function ensureManagedRetrievalKey({
   }
   const created = await request(upstream, collection, {
     method: 'POST', token, fetchImpl, timeoutMs,
-    body: { name, full_access: false, knowledge_base_ids: wantedBases, capabilities: [...capabilities] },
+    body: { name, full_access: fullAccess, knowledge_base_ids: wantedBases, capabilities: [...capabilities] },
   })
   const data = created?.data
   const keyId = numericId(data?.id)

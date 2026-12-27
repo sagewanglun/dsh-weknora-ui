@@ -20,6 +20,7 @@ export function buildResearchSkill(runtime) {
   const list = bySuffix('list_knowledge_bases')
   const managementTools = ['create_knowledge_base', 'list_documents', 'upload_document']
     .map((suffix) => bySuffix(suffix)).filter(Boolean)
+  const workspaceTool = bySuffix('workspace_api')
   if (!search || !read) return null
 
   const lines = [
@@ -39,7 +40,7 @@ export function buildResearchSkill(runtime) {
     '- 工具按当前会话/项目绑定自动限制知识库范围。不要猜测、绕过或请求范围外的知识库；没有命中时换更聚焦的同义词，失败时说明限制。',
     '',
     '## 企业资料与项目经验记忆的边界',
-    '- WeKnora 是共享的企业知识来源，由其正常资料管线维护；不要用对话中的猜测、临时调试经验或用户偏好写入/覆盖 Wiki 或知识库。本插件的检索工具全部只读；写入只可能通过下文明确列出的管理工具发生。',
+    '- WeKnora 是共享的企业知识来源，由其正常资料管线维护；不要用对话中的猜测、临时调试经验或用户偏好写入/覆盖 Wiki 或知识库。本插件的检索工具全部只读；写入只可能通过下文明确列出的管理或工作区工具发生。',
     '- 当前项目的新事实首先来自实时仓库、运行结果和测试；本插件不把会话写入 WeKnora，也不负责“项目经验长期记忆”。',
     '',
     '## 引用、版本与新鲜度',
@@ -58,7 +59,16 @@ export function buildResearchSkill(runtime) {
       ...(nameOf('create_knowledge_base') ? [`- \`${nameOf('create_knowledge_base')}\` 会创建共享知识库；先用 \`${list || '知识库列表'}\` 检查是否已有合适目标，避免重复创建。`] : []),
       ...(nameOf('list_documents') ? [`- \`${nameOf('list_documents')}\` 只读查看指定知识库的文档和解析状态；上传或创建后需要确认状态时调用它。`] : []),
       ...(nameOf('upload_document') ? [`- \`${nameOf('upload_document')}\` 会把工作区文件写入共享知识库；只上传用户明确指定或同意的文件。解析是异步的：如实报告返回的 knowledgeId 与 parseStatus，稍后用 \`${nameOf('list_documents') || '知识库文档列表'}\` 复查，不要声称上传即已可检索。`] : []),
-      '- 不要用管理工具保存项目经验、临时调试结论或用户偏好；这些仍属于当前工作区和会话，不写入 WeKnora。管理工具不提供删除或覆盖操作。',
+      `- 不要用管理工具保存项目经验、临时调试结论或用户偏好；这些仍属于当前工作区和会话，不写入 WeKnora。${workspaceTool ? '' : '管理工具不提供删除或覆盖操作。'}`,
+    )
+  }
+  if (workspaceTool) {
+    lines.push(
+      '',
+      '## 完全控制工作区（仅在用户明确要求时）',
+      `- 当前额外提供 \`${workspaceTool}\`，仅当用户明确要求修改或删除共享工作区资源时使用。普通检索、管理操作和保存临时经验都不需要它。`,
+      '- 写入前核对目标、当前内容和用户意图，不猜测资源 ID；删除、覆盖或批量变更前先说明影响范围。遵守服务端权限和会话范围，不调用账号、认证、成员设置、系统或 API Key 管理路由，不在请求体或查询中回显凭据。',
+      '- 优先使用更具体、更安全的管理工具；文件上传必须使用上传工具。完全控制工具可删除或覆盖该密钥可访问的工作区资源，不能用来绕过用户未授权的操作。',
     )
   }
   return `${lines.join('\n')}\n`

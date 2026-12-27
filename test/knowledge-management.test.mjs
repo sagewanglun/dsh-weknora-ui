@@ -367,3 +367,66 @@ test('apply registers three read-only tools by default and six only with explici
   ])
   assert.deepEqual(run(false), ['weknora_search', 'weknora_read_document', 'weknora_list_knowledge_bases'])
 })
+
+test('full-control runtime requires explicit opt-in and the expected managed-key grant', () => {
+  const gateway = resolveConfig(undefined)
+  const base = { enabled: true, apiKey: 'manual-secret-key' }
+  const manual = createRetrievalRuntime({ ...base, control: { enabled: true } }, gateway)
+  assert.deepEqual(manual.control, {
+    requested: true, enabled: true, managedCredential: false, managedFullAccess: false,
+    needsAuthorization: false, needsDowngrade: false,
+  })
+  assert.equal(manual.management.enabled, false)
+  const defaultRuntime = createRetrievalRuntime(base, gateway)
+  assert.equal(defaultRuntime.control.enabled, false)
+  assert.equal(defaultRuntime.control.requested, false)
+
+  const managed = (fullAccess = false) => ({ keyId: '12', fullAccess, capabilities: ['retrieve'] })
+  const unauthorized = createRetrievalRuntime({ ...base, control: { enabled: true }, managed: managed() }, gateway)
+  assert.equal(unauthorized.control.enabled, false)
+  assert.equal(unauthorized.control.needsAuthorization, true)
+  const granted = createRetrievalRuntime({ ...base, control: { enabled: true }, managed: managed(true) }, gateway)
+  assert.equal(granted.control.enabled, true)
+  assert.equal(granted.control.managedFullAccess, true)
+  assert.equal(granted.control.needsAuthorization, false)
+  const downgrade = createRetrievalRuntime({ ...base, managed: managed(true) }, gateway)
+  assert.equal(downgrade.control.enabled, false)
+  assert.equal(downgrade.control.needsDowngrade, true)
+
+  for (const control of ['yes', [], { enabled: 'yes' }]) {
+    const invalid = createRetrievalRuntime({ ...base, control }, gateway)
+    assert.equal(invalid.status, 'misconfigured')
+    assert.equal(invalid.reason, 'invalid_control')
+    assert.deepEqual(invalid.tools, [])
+  }
+})
+
+test('apply adds the generic workspace tool only with full control, together with management', () => {
+  const run = (control) => {
+    const registered = []
+    const disposers = []
+    const ctx = {
+      logger: { info() {}, warn() {}, error() {} },
+      effect(fn) {
+        const dispose = fn()
+        if (typeof dispose === 'function') disposers.push(dispose)
+      },
+      tools: { register(definition) { registered.push(definition.name); return () => {} } },
+      webServer: { register() { return () => {} } },
+    }
+    apply(ctx, {
+      upstream: 'http://127.0.0.1:1', proxyHost: '127.0.0.1', proxyPort: 0,
+      retrieval: {
+        enabled: true, apiKey: 'manual-secret-key',
+        ...(control === undefined ? {} : { control: { enabled: control } }),
+      },
+    })
+    for (const dispose of disposers.reverse()) dispose()
+    return registered
+  }
+  const base = ['weknora_search', 'weknora_read_document', 'weknora_list_knowledge_bases']
+  const management = ['weknora_create_knowledge_base', 'weknora_list_documents', 'weknora_upload_document']
+  assert.deepEqual(run(undefined), base)
+  assert.deepEqual(run(false), base)
+  assert.deepEqual(run(true), [...base, ...management, 'weknora_workspace_api'])
+})

@@ -171,12 +171,13 @@ export async function resolveWorkspaceFile(runtime, agentId, filePath, deps = {}
 }
 
 /**
- * Build tools only for an already-enabled configuration. Session lookup is
+ * Build tools only for enabled knowledge management or explicitly granted full
+ * workspace control. Session lookup is
  * used only to bound local file reads to the workspace, not to broaden or
  * narrow the credential's server-enforced knowledge-base scope.
  */
 export function createManagementTools(runtime, deps = {}) {
-  if (runtime?.management?.enabled !== true) return []
+  if (runtime?.management?.enabled !== true && runtime?.control?.enabled !== true) return []
   const config = runtime.config
   const prefix = config.toolPrefix
   const createName = `${prefix}_create_knowledge_base`

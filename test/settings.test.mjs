@@ -43,6 +43,7 @@ test('settings have one fixed read-only surface and preserve a manual key', () =
   assert.equal('wiki' in normalized, false)
   assert.equal('context' in normalized, false)
   assert.deepEqual(normalized.management, { enabled: false }, 'knowledge-base management is opt-in')
+  assert.deepEqual(normalized.control, { enabled: false }, 'full workspace control is a separate opt-in')
   assert.equal('chatTimeoutMs' in normalized, true, 'transport-only values are retained for the official client')
   assert.equal('resourceUrls' in normalized, true)
   assert.equal(normalized.scope.projects[0].label, 'Acme')
@@ -78,6 +79,7 @@ test('old per-tool switches and automation fields are ignored and migrated, neve
   assert.deepEqual(inherited.scope, old.scope)
   assert.deepEqual(inherited.tools, UNIFIED_TOOLS)
   assert.deepEqual(inherited.management, { enabled: false })
+  assert.deepEqual(inherited.control, { enabled: false })
 })
 
 test('manual credentials can be cleared, while managed credentials require revocation', () => {
@@ -127,6 +129,9 @@ test('invalid values fail with stable codes and never echo a secret', () => {
     [{ management: 'yes' }, 'invalid_management'],
     [{ management: [] }, 'invalid_management'],
     [{ management: { enabled: 'yes' } }, 'invalid_management'],
+    [{ control: 'yes' }, 'invalid_control'],
+    [{ control: [] }, 'invalid_control'],
+    [{ control: { enabled: 'yes' } }, 'invalid_control'],
   ]
   for (const [change, code] of invalid) {
     assert.throws(
@@ -172,6 +177,44 @@ test('management is persisted as an explicit opt-in and the view reports managed
   const downgrade = retrievalSettingsView({ ...draft(), management: { enabled: false }, managed: all }, undefined, 'http://127.0.0.1:62080')
   assert.equal(downgrade.management.needsAuthorization, false)
   assert.equal(downgrade.management.needsDowngrade, true)
+})
+
+test('full control is persisted separately and reports managed full-access permission drift', () => {
+  const enabled = normalizeRetrievalSettings({ ...draft(), control: { enabled: true } })
+  assert.deepEqual(enabled.control, { enabled: true })
+  assert.deepEqual(enabled.management, { enabled: false })
+  const inherited = normalizeRetrievalSettings({ enabled: true }, enabled)
+  assert.deepEqual(inherited.control, { enabled: true })
+  const disabled = normalizeRetrievalSettings({ enabled: true, control: { enabled: false } }, inherited)
+  assert.deepEqual(disabled.control, { enabled: false })
+
+  const managed = {
+    keyId: '78', installationId: '00000000-0000-0000-0000-000000000002',
+    capabilities: ['retrieve'], knowledgeBaseIds: [], fullAccess: false,
+  }
+  const view = (control, managedOverride = managed, management = false) => retrievalSettingsView(
+    { ...draft(), control: { enabled: control }, management: { enabled: management }, managed: managedOverride },
+    undefined, 'http://127.0.0.1:62080',
+  )
+  const unauthorized = view(true)
+  assert.deepEqual(unauthorized.control, {
+    enabled: true, managedFullAccess: false, needsAuthorization: true, needsDowngrade: false,
+  })
+  assert.equal(JSON.stringify(unauthorized).includes('keyId'), false)
+
+  const fullAccess = { ...managed, fullAccess: true }
+  const granted = view(true, fullAccess)
+  assert.deepEqual(granted.control, {
+    enabled: true, managedFullAccess: true, needsAuthorization: false, needsDowngrade: false,
+  })
+  const downgrade = view(false, fullAccess, true)
+  assert.deepEqual(downgrade.control, {
+    enabled: false, managedFullAccess: true, needsAuthorization: false, needsDowngrade: true,
+  })
+  assert.equal(downgrade.management.needsAuthorization, false, 'full access already includes management')
+  assert.equal(downgrade.management.needsDowngrade, false)
+  const noControl = view(false, fullAccess, false)
+  assert.equal(noControl.control.needsDowngrade, true)
 })
 
 test('the browser view is allowlisted, bound to runtime values and omits credentials and automation', () => {

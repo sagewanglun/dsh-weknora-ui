@@ -65,6 +65,17 @@ test('research skill explains opt-in knowledge management without presenting wri
   assert.match(partial, /`weknora_upload_document`/)
   assert.doesNotMatch(partial, /`weknora_create_knowledge_base`/)
   assert.doesNotMatch(partial, /`weknora_list_documents`/)
+
+  const fullAccess = buildResearchSkill(runtime([
+    'weknora_search', 'weknora_read_document', 'weknora_list_knowledge_bases',
+    ...managementTools, 'weknora_workspace_api',
+  ]))
+  assert.match(fullAccess, /## 完全控制工作区（仅在用户明确要求时）/)
+  assert.match(fullAccess, /`weknora_workspace_api`/)
+  assert.match(fullAccess, /删除、覆盖或批量变更前先说明影响范围/)
+  assert.match(fullAccess, /文件上传必须使用上传工具/)
+  assert.doesNotMatch(fullAccess, /管理工具不提供删除或覆盖操作/)
+  assert.doesNotMatch(readOnly, /weknora_workspace_api|完全控制工作区/)
 })
 
 test('research skill makes retrieval on demand and never promises automatic injection', () => {

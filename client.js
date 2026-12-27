@@ -138,6 +138,15 @@ window.__ModuleLoader__.load({
       adminManagementSync: '当前托管密钥的权限与管理开关不一致，模型尚未获得管理工具。请勾选下方确认并点击“同步托管密钥权限”。',
       adminToolsManagementHint: '已开启知识库管理，额外工具：weknora_create_knowledge_base、weknora_list_documents、weknora_upload_document。上传后文档异步解析，需用列表工具复查状态。',
       adminInvalidManagement: '知识库管理设置无效，请刷新后重试。',
+      adminControlLabel: '允许模型完全控制 WeKnora（默认关闭，高风险）',
+      adminControlHint: '开启后，模型可通过全权托管密钥和通用 REST 工具创建、修改或删除知识库、文档、分块等该密钥可访问的工作区资源。全权工作区密钥不等于平台超级管理员；账号认证、工作区成员与设置、系统及 API Key 管理仍不可用。只应在用户明确要求时调用，删除或覆盖操作前必须核对目标和意图。',
+      adminControlManualHint: '手动 API Key 必须在 WeKnora 中设为 full_access；插件无法验证手动 Key 的实际权限，服务端会拒绝超出该 Key 权限的调用。',
+      adminControlConfirm: '我确认以组织所有者身份开通或同步完全控制托管密钥：授予 full_access（当前组织全部知识库的完整 API 访问）。模型将能修改或删除共享知识库资源。',
+      adminControlScope: '当前托管密钥权限：full_access，可访问当前组织全部知识库及其对 API Key 开放的读写管理接口（插件工具仍排除账号认证、工作区成员与设置、系统和 API Key 管理）。',
+      adminControlSyncAuth: '当前托管密钥不是 full_access，完全控制尚未生效。请勾选下方确认并点击“同步托管密钥权限”。',
+      adminControlSyncDown: '当前托管密钥拥有 full_access，但完全控制已关闭。请勾选下方确认并同步为较低权限，或重新启用完全控制。',
+      adminControlToolsHint: '已开启完全控制：额外提供知识库创建、文档列表、工作区文件上传，以及通用 weknora_workspace_api（按相对路径调用 WeKnora REST API，支持查询、创建、修改和删除）。',
+      adminInvalidControl: '完全控制设置无效，请刷新后重试。',
       adminAutoLabel: '按需检索（不自动注入）',
       adminAutoHint: '模型只在任务需要时主动检索，不会每轮自动搜索或向提示词注入目录、简报。',
       adminAutoMax: '自动检索返回上限',
@@ -343,6 +352,15 @@ window.__ModuleLoader__.load({
       adminManagementSync: 'The managed key’s permissions do not match the management switch, so management tools are not available to the model yet. Confirm below and click “Sync managed key permissions”.',
       adminToolsManagementHint: 'Knowledge-base management is enabled. Extra tools: weknora_create_knowledge_base, weknora_list_documents, weknora_upload_document. Uploaded documents parse asynchronously; use the list tool to check status.',
       adminInvalidManagement: 'The knowledge-base management setting is invalid. Refresh and try again.',
+      adminControlLabel: 'Allow the model full control of WeKnora (default off; high risk)',
+      adminControlHint: 'When enabled, the model can create, modify, or delete knowledge bases, documents, chunks, and other workspace resources through a full-access managed key and a generic REST tool. A full-access workspace key is not a platform super-admin: account authentication, workspace member/settings, system, and API-key management remain unavailable. Use only at the user’s explicit request, and verify targets and intent before deletion or overwrite.',
+      adminControlManualHint: 'A manual API key must have full_access in WeKnora. The plugin cannot verify a manual key’s actual permissions; the server rejects calls beyond the key’s grant.',
+      adminControlConfirm: 'I confirm provisioning or syncing the full-control managed key as the workspace owner: granting full_access (complete API access to all knowledge bases in this workspace). The model will be able to modify or delete shared knowledge resources.',
+      adminControlScope: 'Managed key grant: full_access, covering every knowledge base in this workspace and read/write management endpoints open to API keys (plugin tools still exclude account authentication, workspace member/settings, system, and API-key management).',
+      adminControlSyncAuth: 'The managed key is not full_access, so full control is not active. Confirm below and click “Sync managed key permissions”.',
+      adminControlSyncDown: 'The managed key has full_access, but full control is turned off. Confirm below and sync to a lower grant, or re-enable full control.',
+      adminControlToolsHint: 'Full control is enabled: extra tools include knowledge-base creation, document listing, workspace file upload, and generic weknora_workspace_api (relative-path WeKnora REST calls for queries, creates, updates, and deletes).',
+      adminInvalidControl: 'The full-control setting is invalid. Refresh and try again.',
       adminAutoLabel: 'On-demand retrieval (no automatic injection)',
       adminAutoHint: 'The model retrieves only when a task needs it. No automatic search, Wiki index or brief is injected on every turn.',
       adminAutoMax: 'Automatic search result limit',
@@ -546,6 +564,7 @@ window.__ModuleLoader__.load({
       invalid_request: 'configSaveFailed',
       invalid_settings: 'adminInvalidNumber',
       invalid_management: 'adminInvalidManagement',
+      invalid_control: 'adminInvalidControl',
       invalid_api_key: 'adminInvalidApiKey',
       invalid_enabled: 'adminInvalidNumber',
       invalid_tools: 'adminInvalidNoTool',
@@ -604,6 +623,7 @@ window.__ModuleLoader__.load({
       const rawScope = record(raw.scope) ? raw.scope : {}
       const rawManaged = record(raw.managed) ? raw.managed : null
       const rawManagement = record(raw.management) ? raw.management : {}
+      const rawControl = record(raw.control) ? raw.control : {}
       const maxResults = boundedInt(raw.maxResults, 8, 1, 20)
       const maxChunkChars = boundedInt(raw.maxChunkChars, 1200, 100, 8000)
       const maxReadChars = boundedInt(raw.maxReadChars, 12000, 500, 30000)
@@ -634,6 +654,12 @@ window.__ModuleLoader__.load({
             : [],
           needsAuthorization: rawManagement.needsAuthorization === true,
           needsDowngrade: rawManagement.needsDowngrade === true,
+        },
+        control: {
+          enabled: rawControl.enabled === true,
+          managedFullAccess: rawControl.managedFullAccess === true,
+          needsAuthorization: rawControl.needsAuthorization === true,
+          needsDowngrade: rawControl.needsDowngrade === true,
         },
         scope: {
           projects: Array.isArray(rawScope.projects)
@@ -704,6 +730,7 @@ window.__ModuleLoader__.load({
         toolPrefix: typeof value.toolPrefix === 'string' && value.toolPrefix ? value.toolPrefix : 'weknora',
         tenantId: typeof value.tenantId === 'string' ? value.tenantId : '',
         management: value.management?.enabled === true,
+        control: value.control?.enabled === true,
         scope: {
           projects: Array.isArray(scope.projects) ? scope.projects.map((entry) => ({
             label: typeof entry?.label === 'string' ? entry.label : '',
@@ -725,6 +752,7 @@ window.__ModuleLoader__.load({
 
     function validateAdminForm(form, options = {}) {
       if (typeof form.management !== 'boolean') return { ok: false, key: 'adminInvalidManagement' }
+      if (typeof form.control !== 'boolean') return { ok: false, key: 'adminInvalidControl' }
       if (options.forProvision && form.enabled !== true) return { ok: false, key: 'adminNeedEnable' }
       if (options.forProvision && String(form.baseUrl || '').trim() !== '') return { ok: false, key: 'adminNeedDefaultEndpoint' }
       if (options.managedCredential && String(form.apiKey || '').trim() !== '') return { ok: false, key: 'adminInvalidManualManaged' }
@@ -806,6 +834,7 @@ window.__ModuleLoader__.load({
       const retrieval = {
         enabled: form.enabled === true,
         management: { enabled: form.management === true },
+        control: { enabled: form.control === true },
         knowledgeBaseIds: ids(form.knowledgeBaseIds),
         maxResults: Number(id(form.maxResults)),
         maxChunkChars: Number(id(form.maxChunkChars)),
@@ -1759,8 +1788,11 @@ window.__ModuleLoader__.load({
       const hasManualKey = settings.credentialSaved === true && settings.managedCredential !== true
       const managedCapabilities = Array.isArray(settings.management?.managedCapabilities) ? settings.management.managedCapabilities : []
       const managedHasManagement = ['retrieve', 'ingest', 'manage_kbs'].every((capability) => managedCapabilities.includes(capability))
-      const managementSyncNeeded = managedCredential && ((form.management === true) !== managedHasManagement)
-      const managementToolsEnabled = form.management === true && (!managedCredential || managedHasManagement)
+      const managedFullAccess = managedCredential && settings.control?.managedFullAccess === true
+      const controlSyncNeeded = managedCredential && ((form.control === true) !== managedFullAccess)
+      const managementSyncNeeded = managedCredential && !managedFullAccess && ((form.management === true) !== managedHasManagement)
+      const controlToolsEnabled = form.control === true && (!managedCredential || managedFullAccess)
+      const managementToolsEnabled = (form.management === true && (!managedCredential || managedHasManagement || managedFullAccess)) || controlToolsEnabled
       const workspace = session.workspace || {}
       const authenticatedWorkspace = session.authenticated === true && session.workspaceRequired !== true
       const ownerReady = authenticatedWorkspace && workspace.canProvision === true
@@ -1986,7 +2018,7 @@ window.__ModuleLoader__.load({
         ? h('div', { className: 'dsh-weknora-admin-stack' },
             managedStatus,
             h('p', { className: 'dsh-weknora-admin-desc' }, t('adminManagedDesc')),
-            h('p', { className: 'dsh-weknora-admin-note' }, t('adminManagedScope')),
+            h('p', { className: 'dsh-weknora-admin-note' }, t(form.control === true || managedFullAccess ? 'adminControlScope' : 'adminManagedScope')),
             h('p', { className: 'dsh-weknora-admin-note' }, t('adminManagedKbHint')),
             managedCredential ? h('p', { className: 'dsh-weknora-admin-note' }, t('adminRotateHint')) : null,
             !form.enabled ? h('div', { className: 'dsh-weknora-config-msg is-warning', role: 'status' }, h('span', null, t('adminNeedEnable'))) : null,
@@ -1997,7 +2029,7 @@ window.__ModuleLoader__.load({
                 type: 'checkbox', checked: confirmManaged, disabled: locked,
                 onChange: (event) => setConfirmManaged(event?.target?.checked === true),
               }),
-              h('span', null, t(form.management === true ? 'adminConfirmManagement' : 'adminConfirm'))),
+              h('span', null, t(form.control === true ? 'adminControlConfirm' : form.management === true ? 'adminConfirmManagement' : 'adminConfirm'))),
             h('div', { className: 'dsh-weknora-admin-actions' },
               h('button', {
                 type: 'button', className: 'dsh-weknora-config-save',
@@ -2247,7 +2279,18 @@ window.__ModuleLoader__.load({
               ? h('p', { className: 'dsh-weknora-admin-note' }, t(managedHasManagement ? 'adminManagementScopeWrite' : 'adminManagementScopeRead')) : null,
             managementSyncNeeded
               ? h('div', { className: 'dsh-weknora-config-msg is-warning', role: 'status' }, h('span', null, t('adminManagementSync'))) : null,
-            h('p', { className: 'dsh-weknora-admin-note', style: { marginTop: '-6px' } }, t(managementToolsEnabled ? 'adminToolsManagementHint' : 'adminToolsManagedHint')),
+            h('label', { className: 'dsh-weknora-admin-check' },
+              h('input', {
+                type: 'checkbox', checked: form.control === true, disabled: locked,
+                onChange: (event) => { update({ control: event?.target?.checked === true }); setConfirmManaged(false) },
+              }),
+              h('span', null, t('adminControlLabel'))),
+            h('p', { className: 'dsh-weknora-admin-note', style: { marginTop: '-6px' } }, t('adminControlHint')),
+            form.control === true && !managedCredential
+              ? h('p', { className: 'dsh-weknora-admin-note' }, t('adminControlManualHint')) : null,
+            controlSyncNeeded
+              ? h('div', { className: 'dsh-weknora-config-msg is-warning', role: 'status' }, h('span', null, t(managedFullAccess && form.control !== true ? 'adminControlSyncDown' : 'adminControlSyncAuth'))) : null,
+            h('p', { className: 'dsh-weknora-admin-note', style: { marginTop: '-6px' } }, t(controlToolsEnabled ? 'adminControlToolsHint' : managementToolsEnabled ? 'adminToolsManagementHint' : 'adminToolsManagedHint')),
             h('p', { className: 'dsh-weknora-admin-note', style: { marginTop: '-6px' } }, t('adminAutoHint')),
             knowledgeFields,
             h('fieldset', { className: 'dsh-weknora-admin-fieldset' },
