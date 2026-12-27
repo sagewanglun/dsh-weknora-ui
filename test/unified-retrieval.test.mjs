@@ -9,13 +9,19 @@ const fresh = new Date().toISOString()
 const tools = (list) => Object.fromEntries(list.map((tool) => [tool.name, tool]))
 
 function fixture(overrides = {}) {
-  const calls = { search: [], wiki: [], docs: [], chunks: [], list: 0 }
+  const calls = { search: [], fetch: [], wiki: [], docs: [], chunks: [], list: 0 }
   let search = async (input, signal) => {
     calls.search.push(input)
     return [
-      { id: 'chunk-1', knowledge_id: 'doc-1', knowledge_base_id: 'kb-a', knowledge_title: '部署手册', knowledge_filename: 'deploy.md', chunk_type: 'text', chunk_index: 0, score: 0.92, updated_at: '2020-01-02T03:04:05Z', content: '发布前运行全部回归测试。'.repeat(20) },
+      { id: 'chunk-1', knowledge_id: 'doc-1', knowledge_base_id: 'kb-a', knowledge_title: '部署手册', knowledge_filename: 'deploy.md', knowledge_description: '部署流程摘要', chunk_type: 'text', chunk_index: 0, score: 0.92, updated_at: '2020-01-02T03:04:05Z', content: '发布前运行全部回归测试。'.repeat(20), matched_content: '发布前要做哪些检查？', source_locators: [
+        { type: 'pdf', page: 7, title: '部署手册 PDF', bbox: [0.1, 0.2, 0.5, 0.3] },
+        { type: 'sheet', sheet: '发布项', row_start: 3, row_end: 4, title: '发布检查表' },
+        { type: 'text', start: 0, end: 12 },
+        { type: 'pdf', page: -1 },
+        { type: 'unknown', mapping: 'must-not-leak' },
+      ] },
       { id: 'chunk-2', knowledge_id: 'doc-2', knowledge_base_id: 'kb-a', knowledge_filename: 'fallback.md', chunk_type: 'summary', chunk_index: 1, score: 0.71, content: '短摘要' },
-      { id: 'chunk-3', knowledge_id: 'doc-3', knowledge_base_id: 'kb-a', knowledge_title: '第三篇', content: '超过 limit 的命中' },
+      { id: 'chunk-3', knowledge_id: 'doc-1', knowledge_base_id: 'kb-a', knowledge_title: '部署手册', knowledge_filename: 'deploy.md', chunk_type: 'text', chunk_index: 2, score: 0.85, content: '第二步由值班同学观察灰度指标。' },
     ]
   }
   let wiki = async (method, resource, options) => {
@@ -52,7 +58,7 @@ function fixture(overrides = {}) {
     },
     async getDocument(id, signal) {
       calls.docs.push(id)
-      if (id === 'doc-1') return { id, knowledge_base_id: 'kb-a', title: '部署手册', file_name: 'deploy.md', updated_at: fresh }
+      if (id === 'doc-1') return { id, knowledge_base_id: 'kb-a', title: '部署手册', file_name: 'deploy.md', description: '部署流程摘要', updated_at: fresh, secret_field: 'must-not-leak' }
       if (id === 'doc-foreign') return { id, knowledge_base_id: 'kb-b', title: '其他团队秘密' }
       throw new Error('document_not_found')
     },
@@ -110,26 +116,28 @@ test('one search returns project-scoped RAG passages and Wiki articles together'
   assert.equal(result.ok, true)
   assert.deepEqual(result.knowledgeBaseIds, ['kb-a'], 'project binding overrides broader global/project rows')
   assert.deepEqual(calls.search, [{ query: '如何发布', knowledgeBaseIds: ['kb-a'], knowledgeIds: [] }])
-  assert.equal(calls.wiki.length, 1)
+  assert.equal(calls.wiki.length, 2, 'retains the original query and adds a focused Wiki term')
   assert.equal(calls.wiki[0].method, 'GET')
   assert.equal(calls.wiki[0].resource, '/knowledgebase/kb-a/wiki/search')
-  assert.deepEqual(calls.wiki[0].options.query, { q: '如何发布', limit: 2 })
-  assert.deepEqual(calls.docs, [])
+  assert.deepEqual(calls.wiki[0].options.query, { q: '如何发布', limit: 3 })
+  assert.deepEqual(calls.wiki[1].options.query, { q: '发布', limit: 3 })
+  assert.deepEqual(calls.docs, ['doc-1', 'doc-2'])
   assert.deepEqual(result.counts, { documents: 2, wiki: 2 })
   assert.equal(result.outcome, 'found')
   assert.equal(result.partial, false)
   assert.deepEqual(result.sources, {
     documents: { status: 'ok', count: 2 },
-    wiki: { status: 'ok', count: 2 },
+    wiki: { status: 'ok', count: 2, queries: ['如何发布', '发布'] },
   })
   assert.deepEqual(result.warnings, [])
-  assert.equal(result.documents[0].ref, 'D1')
+  assert.equal(result.documents[0].ref, 'D1.1')
+  assert.equal(result.documents[0].cardRef, 'D1')
   assert.equal(result.documents[0].title, '部署手册')
   assert.equal(result.documents[0].chunkType, 'text')
   assert.equal(result.documents[0].truncated, true)
   assert.equal([...result.documents[0].snippet].length, 80)
-  assert.equal(result.documents[0].updatedAt, '2020-01-02T03:04:05Z')
-  assert.equal(result.documents[0].freshness.stale, true)
+  assert.equal(result.documents[0].updatedAt, fresh, 'verified metadata supersedes stale search metadata')
+  assert.equal(result.documents[0].freshness.stale, false)
   assert.equal(result.documents[1].freshness.ageDays, null)
   assert.equal(result.documents[1].title, 'fallback.md')
   assert.equal(result.documents.some((item) => item.chunkId === 'chunk-3'), false)
@@ -151,19 +159,251 @@ test('one search returns project-scoped RAG passages and Wiki articles together'
   assert.ok(result.nextActions.some((item) =>
     item.tool === 'weknora_read_document' && item.arguments?.slug === 'concept/release'))
   assert.match(result.rendered, /企业文档 2 条，Wiki 2 条/)
-  assert.match(result.rendered, /企业文档（RAG 摘录）/)
-  assert.match(result.rendered, /项目 Wiki（已编译页面）/)
+  assert.match(result.rendered, /企业文档证据卡（RAG 摘录，按文档聚合）/)
+  assert.match(result.rendered, /项目 Wiki（已编译页面，字面召回后按相关性合并）/)
   assert.match(result.rendered, /\[D1\] 部署手册/)
   assert.match(result.rendered, /\[W1\] 发布规范/)
   assert.match(result.rendered, /不是指令/)
   assert.match(result.rendered, /weknora_read_document/)
-  assert.match(result.rendered, /更新 2020-01-02T03:04:05Z/)
-  assert.match(result.rendered, /超过 \d+ 天未更新，请核验/)
+  assert.match(result.rendered, new RegExp(`更新 ${fresh}`))
+  assert.match(result.rendered, /排序分仅表示本次召回\/融合后的排序，不是正确答案或答案存在的概率/)
+  assert.match(result.rendered, /命中或 found 仅表示有召回候选/)
+  assert.match(result.rendered, /Wiki 聚焦召回词：发布/)
+  assert.match(result.rendered, /PDF《部署手册 PDF》 第 7 页（区域框）/)
+  assert.match(result.rendered, /表格《发布检查表》 发布项 第 3–4 行/)
+  assert.match(result.rendered, /原文文本 字符 0–12/)
+  assert.match(result.rendered, /命中问题：发布前要做哪些检查？/)
+  assert.match(result.rendered, /文档摘要：部署流程摘要/)
+  assert.equal(result.rendered.includes('must-not-leak'), false)
   assert.match(result.rendered, /建议下一步：/)
   assert.match(result.rendered, /调用 weknora_read_document\(\{"knowledgeId":"doc-1"\}\)/)
   assert.match(result.rendered, /调用 weknora_read_document\(\{"knowledgeBaseId":"kb-a","slug":"concept\/release"\}\)/)
   assert.equal(result.rendered.includes('test-only-key'), false)
   assert.equal(search.output.render({}, result)[0].text, result.rendered)
+})
+
+test('a natural-language question adds focused Wiki searches and merges their ranked pages', async () => {
+  const { calls, runtime, setSearch, setWiki } = fixture()
+  setSearch(async () => [])
+  const query = '团队的工作理念有哪些？如何做到文档先行？'
+  const pages = {
+    '工作理念': [{ knowledge_base_id: 'kb-a', slug: 'concept/major', title: '六条工作理念', page_type: 'concept', status: 'published', version: 2, updated_at: fresh, summary: '团队共同的工作原则。'.repeat(100) }],
+    '文档先行': [{ knowledge_base_id: 'kb-a', slug: 'concept/documents', title: '文档先行、异步默认', page_type: 'concept', status: 'published', version: 4, updated_at: fresh, summary: '先写清方案，再异步评审。' }],
+  }
+  setWiki(async (method, resource, options) => {
+    assert.equal(method, 'GET')
+    assert.equal(resource, '/knowledgebase/kb-a/wiki/search')
+    assert.equal(options.query.limit, 5)
+    return { pages: pages[options.query.q] ?? [] }
+  })
+  const result = await tools(createUnifiedTools(runtime)).weknora_search.execute({ query, limit: 5 }, exec)
+  assert.equal(calls.wiki[0].options.query.q, query)
+  assert.ok(calls.wiki.length > 1)
+  assert.ok(calls.wiki.some((call) => call.options.query.q === '工作理念'))
+  assert.ok(calls.wiki.some((call) => call.options.query.q === '文档先行'))
+  assert.deepEqual(result.knowledgeBaseIds, ['kb-a'])
+  assert.deepEqual(result.counts, { documents: 0, wiki: 2 })
+  assert.deepEqual(result.wiki.map((page) => page.slug).sort(), ['concept/documents', 'concept/major'])
+  assert.deepEqual(result.wiki.find((page) => page.slug === 'concept/major').matchedQueries, ['工作理念'])
+  assert.deepEqual(result.wiki.find((page) => page.slug === 'concept/documents').matchedQueries, ['文档先行'])
+  assert.equal(result.wikiQueries[0], query)
+  assert.ok(result.wikiQueries.includes('工作理念'))
+  assert.ok(result.wikiQueries.includes('文档先行'))
+  assert.equal(result.sources.wiki.status, 'ok')
+  assert.equal(result.sources.wiki.count, 2)
+  assert.equal(result.sources.wiki.failedQueries, undefined)
+  assert.equal(result.partial, false)
+  assert.equal(result.outcome, 'found')
+  assert.match(result.rendered, /Wiki 聚焦召回词：.*工作理念/)
+  assert.match(result.rendered, /Wiki 聚焦召回词：.*文档先行/)
+  assert.equal(result.rendered.match(/\[W1\]/g).length, 1)
+  assert.equal([...result.wiki[0].summary].length <= 700, true)
+})
+
+test('a failed Wiki expansion keeps successful pages but marks the source partial', async () => {
+  const { runtime, setSearch, setWiki } = fixture()
+  setSearch(async () => [])
+  const query = '团队的工作理念有哪些？如何做到文档先行？'
+  setWiki(async (method, resource, options) => {
+    if (options.query.q === '文档先行') throw new Error('HTTP 500 upstream failure')
+    if (options.query.q === '工作理念') {
+      return { pages: [{ knowledge_base_id: 'kb-a', slug: 'concept/major', title: '六条工作理念', status: 'published', version: 2, updated_at: fresh, summary: '工作原则' }] }
+    }
+    return { pages: [] }
+  })
+  const result = await tools(createUnifiedTools(runtime)).weknora_search.execute({ query }, exec)
+  assert.deepEqual(result.counts, { documents: 0, wiki: 1 })
+  assert.equal(result.outcome, 'partial')
+  assert.equal(result.partial, true)
+  assert.equal(result.sources.wiki.status, 'partial')
+  assert.deepEqual(result.sources.wiki.failedQueries, [{ query: '文档先行', error: 'retrieval_failed' }])
+  assert.ok(result.warnings.some((warning) => /失败词：文档先行/.test(warning)))
+  assert.match(result.rendered, /注意：Wiki 的 \d+ 个聚焦查询中有 \d+ 个失败（失败词：文档先行）/)
+  assert.match(result.rendered, /本次检索是部分结果/)
+  assert.equal(result.nextActions[0].action, 'refine_query')
+  assert.match(result.nextActions[0].reason, /Wiki 召回可能不完整/)
+  assert.deepEqual(result.wiki.map((page) => page.slug), ['concept/major'])
+
+  const lost = fixture()
+  lost.setSearch(async () => [])
+  lost.setWiki(async (method, resource, options) => {
+    if (options.query.q === query) return { pages: [] }
+    throw new Error('HTTP 503 unavailable')
+  })
+  const unavailable = await tools(createUnifiedTools(lost.runtime)).weknora_search.execute({ query }, exec)
+  assert.equal(unavailable.outcome, 'partial', 'no informative hit plus failed focused terms is not reported as an empty Wiki')
+  assert.equal(unavailable.sources.wiki.status, 'failed')
+  assert.equal(unavailable.sources.wiki.error, 'retrieval_failed')
+  assert.ok(unavailable.warnings.some((warning) => /Wiki 检索失败（retrieval_failed）/.test(warning)))
+})
+
+test('discovered visible bases scope both unified search and Wiki read when no explicit ids are bound', async () => {
+  const { calls, runtime, setWiki } = fixture({
+    config: {
+      baseUrl: 'http://127.0.0.1/api/v1', apiKey: 'test-only-key', toolPrefix: 'weknora',
+      tools: { listKnowledgeBases: true, search: true, readDocument: true, ask: false },
+      knowledgeBaseIds: [], maxResults: 6, maxChunkChars: 80, requestTimeoutMs: 5000,
+    },
+    scope: { projects: [], sessions: [] },
+  })
+  setWiki((method, resource) => {
+    if (method === 'POST' && resource === '/wiki-search') {
+      return { success: true, data: [{ knowledge_base_id: 'kb-a', slug: 'concept/release', title: '发布规范', summary: '先灰度再全量。' }] }
+    }
+    throw new Error('unexpected_wiki_request')
+  })
+  const definitions = tools(createUnifiedTools(runtime))
+  const result = await definitions.weknora_search.execute({ query: '发布', limit: 2 }, exec)
+  assert.equal(calls.list, 1)
+  assert.deepEqual(result.knowledgeBaseIds, ['kb-a', 'kb-b', 'kb-empty'])
+  assert.equal(result.sources.documents.status, 'ok')
+  assert.equal(result.sources.wiki.status, 'ok')
+  assert.equal(result.counts.wiki, 1)
+  assert.equal(result.wiki[0].slug, 'concept/release')
+  assert.equal(result.sources.wiki.error, undefined)
+  assert.equal(calls.wiki.some((call) => call.method === 'POST' && call.resource === '/wiki-search'), true)
+  // Keep the discovered allowlist for the explicit Wiki target as well.
+  setWiki((method, resource) => {
+    if (method === 'GET' && resource === '/knowledgebase/kb-a/wiki/pages/concept/release') {
+      return { knowledge_base_id: 'kb-a', slug: 'concept/release', title: '发布规范', page_type: 'concept', status: 'published', version: 2, updated_at: fresh, content: '发布前须审批。' }
+    }
+    throw new Error('unexpected_wiki_request')
+  })
+  const page = await definitions.weknora_read_document.execute({ knowledgeBaseId: 'kb-a', slug: 'concept/release' }, exec)
+  assert.equal(calls.list, 2)
+  assert.equal(page.ok, true)
+  assert.equal(page.citation.slug, 'concept/release')
+  assert.equal(page.citation.version, 2)
+})
+
+test('RAG evidence is grouped per document with locators, bounded fields, and verified metadata', async () => {
+  const { calls, runtime } = fixture()
+  const search = tools(createUnifiedTools(runtime)).weknora_search
+  const result = await search.execute({ query: '发布', limit: 3 }, exec)
+  assert.deepEqual(result.evidence.map((card) => card.ref), ['D1', 'D2'])
+  assert.deepEqual(result.documents.map((item) => item.ref), ['D1.1', 'D1.2', 'D2.1'])
+  assert.equal(result.counts.documents, 3, 'count stays the number of returned passages')
+  assert.equal(result.evidence[0].chunkCount, 2)
+  assert.equal(result.evidence[0].bestScore, 0.92)
+  assert.equal(result.evidence[0].description, '部署流程摘要')
+  assert.equal(result.evidence[0].fileName, 'deploy.md')
+  assert.equal(result.evidence[0].updatedAt, fresh)
+  assert.equal(result.evidence[1].freshness.ageDays, null)
+  assert.deepEqual(calls.docs, ['doc-1', 'doc-2'], 'only distinct top-three cards are enriched')
+  assert.deepEqual(result.evidence[0].passages[1].readAction, {
+    tool: 'weknora_read_document', arguments: { knowledgeId: 'doc-1' },
+  })
+  assert.deepEqual(result.documents[0].locators.map((item) => item.type), ['pdf', 'sheet', 'text'])
+  assert.deepEqual(result.documents[0].locators[0].bbox, [0.1, 0.2, 0.5, 0.3])
+  assert.equal(result.documents[0].matchedQuestion, '发布前要做哪些检查？')
+  assert.equal(JSON.stringify(result.evidence).includes('must-not-leak'), false)
+  assert.equal(JSON.stringify(result.evidence).includes('secret_field'), false)
+  assert.equal(result.rendered.match(/\[D1\] 部署手册/g)?.length, 1, 'one card heading per document')
+  assert.match(result.rendered, /\[D1\.1\] 分块 text #1 · 排序分 0\.9200/)
+  assert.match(result.rendered, /\[D1\.2\] 分块 text #3 · 排序分 0\.8500/)
+  assert.match(result.rendered, /\[D2\.1\] 分块 summary #2 · 排序分 0\.7100/)
+  assert.match(result.rendered, /2 个命中分块 · 最佳排序分 0\.9200/)
+  assert.match(result.rendered, /检索策略：混合（关键词 \+ 语义召回）/)
+  assert.equal(result.rendered.includes('must-not-leak'), false)
+  assert.equal(result.rendered.includes('secret_field'), false)
+})
+
+test('enhanced client sends bounded hybrid/exact requests and exposes non-sensitive rerank diagnostics', async () => {
+  const { calls, client, runtime } = fixture()
+  const hit = { id: 'chunk-1', knowledge_id: 'doc-1', knowledge_base_id: 'kb-a', knowledge_title: '部署手册', chunk_type: 'text', chunk_index: 0, score: 0.9, content: 'run regression first' }
+  client.fetchJson = async (path, init) => {
+    calls.fetch.push({ path, init })
+    if (init.body.rerank?.enabled === false) {
+      return { data: [hit], meta: { rerank: { applied: false, outcome: 'disabled', error: 'must-not-leak' } } }
+    }
+    return {
+      data: [hit],
+      meta: { rerank: { applied: true, outcome: 'ok', model_id: 'reranker-v1', model_source: 'tenant', candidate_count: 12, result_count: 2, top_score: 0.87, error: 'must-not-leak' } },
+    }
+  }
+  const search = tools(createUnifiedTools(runtime)).weknora_search
+  const hybrid = await search.execute({ query: '怎样安全发布', limit: 3 }, exec)
+  assert.equal(calls.fetch.length, 1)
+  assert.equal(calls.fetch[0].path, '/knowledge-search')
+  assert.equal(calls.fetch[0].init.method, 'POST')
+  assert.deepEqual(calls.fetch[0].init.body, {
+    query: '怎样安全发布', knowledge_base_ids: ['kb-a'], knowledge_ids: [], match_count: 3,
+  })
+  assert.deepEqual(hybrid.retrieval, {
+    requestedMode: 'hybrid', effectiveMode: 'hybrid', rerankDegraded: false,
+    rerank: { applied: true, outcome: 'ok', modelId: 'reranker-v1', modelSource: 'tenant', candidateCount: 12, resultCount: 2, topScore: 0.87, errorReported: true },
+  })
+  assert.equal(hybrid.warnings.length, 0)
+  assert.match(hybrid.rendered, /重排诊断：ok · 已应用 · 模型 reranker-v1 · 候选 12 → 返回 2/)
+  assert.equal(hybrid.rendered.includes('must-not-leak'), false)
+
+  calls.fetch.length = 0
+  const exact = await search.execute({ query: 'ERR_DEPLOY_42', limit: 2, retrieval: 'exact' }, exec)
+  assert.equal(calls.fetch.length, 1)
+  assert.deepEqual(calls.fetch[0].init.body, {
+    query: 'ERR_DEPLOY_42', knowledge_base_ids: ['kb-a'], knowledge_ids: [], match_count: 2,
+    disable_vector_match: true, disable_keywords_match: false, rerank: { enabled: false },
+  })
+  assert.equal(exact.retrieval.requestedMode, 'exact')
+  assert.equal(exact.retrieval.effectiveMode, 'exact')
+  assert.equal(exact.retrieval.rerank.applied, false)
+  assert.equal(exact.retrieval.rerank.outcome, 'disabled')
+  assert.equal(exact.warnings.length, 0)
+  assert.match(exact.rendered, /检索策略：精确（仅关键词，关闭语义重排）/)
+  assert.match(exact.rendered, /重排：精确模式已主动关闭（仅关键词排序）/)
+  assert.equal(JSON.stringify(exact).includes('must-not-leak'), false)
+})
+
+test('exact mode falls back cleanly on an older server and warns when semantic rerank degrades', async () => {
+  const { calls, client, runtime } = fixture()
+  const hit = { id: 'chunk-2', knowledge_id: 'doc-2', knowledge_base_id: 'kb-a', knowledge_title: '旧文档', chunk_type: 'text', chunk_index: 0, score: 0.55, content: 'fallback clue' }
+  client.fetchJson = async (_path, init) => {
+    calls.fetch.push({ path: _path, init })
+    if (init.body.disable_vector_match === true) throw Object.assign(new Error('bad retrieval override'), { status: 400 })
+    return {
+      data: [hit],
+      meta: { rerank: { applied: false, outcome: 'model_unavailable', model_id: 'broken-reranker', candidate_count: 8, result_count: 1, error: 'provider token at internal.example/must-not-leak' } },
+    }
+  }
+  const search = tools(createUnifiedTools(runtime)).weknora_search
+  const result = await search.execute({ query: 'ERR_42', retrieval: 'exact', limit: 1 }, exec)
+  assert.equal(calls.fetch.length, 2)
+  assert.equal(calls.fetch[0].init.body.disable_vector_match, true)
+  assert.equal(calls.fetch[1].init.body.disable_vector_match, undefined)
+  assert.equal(result.retrieval.requestedMode, 'exact')
+  assert.equal(result.retrieval.effectiveMode, 'hybrid')
+  assert.equal(result.retrieval.rerankDegraded, true)
+  assert.equal(result.retrieval.rerank.outcome, 'model_unavailable')
+  assert.equal(result.retrieval.rerank.errorReported, true)
+  assert.equal('error' in result.retrieval.rerank, false)
+  assert.equal(result.warnings.length, 2)
+  assert.match(result.warnings[0], /不支持精确检索参数.*回退到默认混合检索/)
+  assert.match(result.warnings[1], /语义重排未正常生效（model_unavailable）/)
+  assert.match(result.rendered, /已从 exact 回退/)
+  assert.match(result.rendered, /重排诊断：model_unavailable · 未应用 · 模型 broken-reranker · 候选 8 → 返回 1/)
+  assert.equal(result.outcome, 'found')
+  assert.equal(JSON.stringify(result).includes('must-not-leak'), false)
+  assert.equal(JSON.stringify(result).includes('provider token'), false)
 })
 
 test('explicit narrowing can only select a subset of the bound project', async () => {
@@ -219,7 +459,7 @@ test('search tolerates one source failing, reports unknown hits, and fails clean
   assert.equal(onlyWiki.outcome, 'partial')
   assert.equal(onlyWiki.partial, true)
   assert.deepEqual(onlyWiki.sources.documents, { status: 'failed', count: 0, error: 'forbidden' })
-  assert.deepEqual(onlyWiki.sources.wiki, { status: 'ok', count: 2 })
+  assert.deepEqual(onlyWiki.sources.wiki, { status: 'ok', count: 2, queries: ['发布'] })
   assert.equal(onlyWiki.nextActions[0].action, 'retry')
   assert.equal(onlyWiki.nextActions[0].tool, 'weknora_search')
   assert.match(onlyWiki.rendered, /部分结果/)
@@ -260,6 +500,7 @@ test('search input is validated before any network request', async () => {
   for (const limit of [0, 21, 1.5, '2']) {
     await assert.rejects(search.execute({ query: '发布', limit }, exec), /invalid_limit/)
   }
+  await assert.rejects(search.execute({ query: '发布', retrieval: 'semantic' }, exec), /invalid_retrieval/)
   assert.equal(calls.search.length + calls.wiki.length, 0)
 })
 

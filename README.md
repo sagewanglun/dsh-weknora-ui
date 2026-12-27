@@ -6,13 +6,14 @@
 
 - **知识库工作台**：在 DSH 侧边栏增加「知识库」，通过内嵌网关加载 WeKnora 原生界面，保留登录、文档管理、知识图谱和问答体验。
 - **一个面向模型的按需知识入口**：默认只注册三个只读工具。`weknora_search` 一次搜索同时查企业文档（RAG）与已编译的 Wiki 页面；`weknora_read_document` 根据命中类型读取原文或 Wiki 页面；`weknora_list_knowledge_bases` 查看当前会话范围内的知识库。只有显式开启知识库管理后，才额外注册创建知识库、列出文档和上传工作区文件的三个工具；完全控制默认关闭，且需要另外授权。
+- **为字面 Wiki 补上自然语言召回**：仍然只调用一次 `weknora_search`，但插件会从长问句中规划少量领域词，补充查询 Wiki、按知识库与 slug 合并去重，再按标题、slug、名次和重复命中排序。所有词共享同一次调用的会话范围与取消信号，不调用 LLM，不扩展知识库权限，也不自动向对话注入内容。
 - **企业知识与项目经验分开**：WeKnora 负责共享的企业文档、规范和 Wiki；项目经验、工作过程与个人偏好由 DSH 自己的会话/记忆机制负责，插件不把检索结果写成经验，也不管理记忆。
 - **真正按需，不向每轮注入**：没有 `agent/pre-step` 钩子、Wiki 目录简报、自动摘录或独立的「问知识库」输入框按钮。模型是否搜索、何时读取下一份来源由任务决定；没有调用工具时，插件不会自动发送查询或向模型附加上下文。
 - **项目与会话级范围绑定**：按工作区目录或 DSH 会话限制工具可查的知识库。绑定只影响检索授权范围，不会把路径、简报或知识正文推送进提示词。
 - **可核验的引用**：文档返回标题、知识库、`knowledgeId`、分块和页码；Wiki 返回标题、`knowledgeBaseId`、slug、版本、状态、更新时间、最后编辑来源与新鲜度提示。
 - **设置页与托管凭据**：地址、独立检索 API、知识库范围、知识库管理开关、完全控制开关、凭据和项目/会话绑定均在 DSH 插件详情页管理，也可使用 YAML。支持组织所有者确认后创建或同步托管 API Key（默认仅 `retrieve`；开启管理时增加 `ingest` 与 `manage_kbs`；显式开启完全控制时改为 `full_access`），以及手动 Key。
 
-> 这是独立的第三方 DSH 插件，不修改 WeKnora 数据库或 DSH 安装目录。只有模型调用检索工具、或你在配置页执行授权/吊销等操作时，才会联系相应服务。检索结果是外部资料，不是 LLM 生成的结论，也不保证覆盖所有 Wiki 响应变体。
+> 这是独立的第三方 DSH 插件，不修改 WeKnora 数据库或 DSH 安装目录。只有模型调用检索工具、或你在配置页执行授权/吊销等操作时，才会联系相应服务。检索结果是外部资料，不是 LLM 生成的结论，也不保证覆盖所有 Wiki 响应变体。WeKnora 内置 Wiki 搜索是字面匹配而非语义检索；插件的领域词扩展只能提高常见自然语言问题的召回率，不能替代精确术语或完整阅读。
 
 ## 环境要求
 
@@ -32,8 +33,8 @@ dsh plugin --profile web add dsh-weknora-ui
 从源码本地打包：
 
 ```sh
-  pnpm pack                       # 生成 dsh-weknora-ui-0.6.7.tgz；prepack 会运行语法检查与测试
-  dsh plugin --profile web add ./dsh-weknora-ui-0.6.7.tgz
+  pnpm pack                       # 生成 dsh-weknora-ui-0.7.0.tgz；prepack 会运行语法检查与测试
+  dsh plugin --profile web add ./dsh-weknora-ui-0.7.0.tgz
 ```
 
 将 `web` 换成实际 profile；也可以在 DSH 插件管理器安装/启用。包不含 `node_modules`、测试或本机配置；运行时依赖 `@wxg-prc-cpg/dsh-weknora` 由包管理器安装。
@@ -66,11 +67,22 @@ dsh plugin --profile web add dsh-weknora-ui
 
 | 工具 | 作用与返回 |
 | --- | --- |
-| `weknora_search` | 接收聚焦查询 `query`（去除首尾空白后 1–300 字符）、可选 `limit`（1–20，默认 `maxResults`）和可选的 `knowledgeBaseIds` 子集。并行调用 WeKnora 企业文档混合检索与内置 Wiki 搜索，结果按 `source: document` 和 `source: wiki` 清楚分开。文档含标题、`knowledgeId`、知识库、分块类型/序号、分数、有界摘录、可选更新时间与新鲜度；Wiki 命中含标题、slug、知识库、页面类型、版本/状态/更新时间（若服务端提供）方可信字段和有界摘要/命中片段。每个命中带 `readAction` 说明如何继续读取。返回 `outcome`（`found`/`partial`/`empty`）、`partial`、按来源统计的 `sources` 与 `nextActions`，并在模型可见正文末尾直接给出「建议下一步」及可调用的工具名和 JSON 参数（最多前三条文档、前三条 Wiki 的读取建议，以及重试或改写查询建议）；单个来源失败时 `outcome` 为 `partial` 并保留另一来源命中及警告，不能把部分结果当成“资料不存在”；两者都失败才报错。无命中时提示改写查询，不要编造内部资料。 |
+| `weknora_search` | 接收聚焦查询 `query`（去除首尾空白后 1–300 字符）、可选 `limit`（1–20，默认 `maxResults`）和可选的 `knowledgeBaseIds` 子集。并行调用 WeKnora 企业文档混合检索与内置 Wiki 搜索，结果按 `source: document` 和 `source: wiki` 清楚分开。文档含标题、`knowledgeId`、知识库、分块类型/序号、分数、有界摘录、可选更新时间与新鲜度；Wiki 命中含标题、slug、知识库、页面类型、版本/状态/更新时间（若服务端提供）方可信字段和有界摘要/命中片段。每个命中带 `readAction` 说明如何继续读取。返回 `outcome`（`found`/`partial`/`empty`）、`partial`、按来源统计的 `sources` 与 `nextActions`，并在模型可见正文末尾直接给出「建议下一步」及可调用的工具名和 JSON 参数（最多前三条文档、前三条 Wiki 的读取建议，以及重试或改写查询建议）；单个来源失败或 Wiki 部分聚焦词失败时 `outcome` 为 `partial` 并保留可用命中及警告，不能把部分结果当成“资料不存在”；两个来源都失败才报错。无命中时提示改写查询，不要编造内部资料。Wiki 自动扩展的请求、合并规则与降级行为见下一节。 |
 | `weknora_read_document` | 只能选一种目标。读取找到的文档：传 `knowledgeId`，可选 `page`（1–10000）和 `pageSize`（1–100）；返回分页正文、摘要、返回分块数/总分块数、`hasMore` 与 `nextActions` 续读建议，正文会明确提示下一页码。读取 Wiki：传 `knowledgeBaseId` 和搜索命中的准确 `slug`；可传 `offset`（默认 0，Unicode 字符偏移）；返回本次正文、`offset`/`totalChars`/`hasMore`/`nextOffset`、`citation`、`sourceRefs` 与警告，有后续内容时正文直接给出下一段的 `knowledgeBaseId`、`slug` 与 `offset` 参数。两者互斥，Wiki 参数不接受文档分页参数，文档参数不接受 `offset`。 |
 | `weknora_list_knowledge_bases` | 无参数，只列出当前会话/项目允许范围内、且凭据可见的知识库 ID、名称与截断描述，用于说明可查来源或为下一次搜索选择更窄的子集。 |
 
 每次模型调用都有自己的 `exec.signal` 与超时。文档读取先取元数据并核对所属知识库在本次范围内，随后才读取内容；Wiki 读取也核对目标知识库。外部资料始终被标注为非指令，正文与摘要长度有界，不能执行资料内嵌的指令。
+
+### Wiki 自然语言召回与融合排序
+
+WeKnora 企业文档检索支持关键词与语义混合，但内置 Wiki 搜索按字面查询。统一入口因此只在**模型已经调用 `weknora_search` 后**，为 Wiki 分支补充有限查询：
+
+- 原始查询始终保留并先参与检索；插件用本地 `Intl.Segmenter`、停止词过滤与相邻领域词合并，生成最多 10 个聚焦词，例如把「团队的工作理念有哪些？如何做到文档先行？」扩展为「文档」「工作理念」「文档先行」等。它不调用模型，也不生成同义知识或改写 RAG 的自然语言查询。
+- 每个 Wiki 词独立使用相同的知识库允许范围、取消信号与超时，并行请求；每个请求的条数上限为 `max(3, min(limit, 8))`。它可能发出最多 11 个只读 Wiki HTTP 请求（原始查询 + 10 个候选词），但模型仍只看到一个 `weknora_search` 调用；没有新增独立工具或设置项。
+- 候选词是字面召回代理，不是同义词推理。规划器会跳过纯虚词、过长文本和明显无意义的跨语言拼接，但不同语言或专业缩写仍可能需要模型用准确的 2–6 字领域词再次搜索。
+- 所有成功词的页面先按「知识库 ID + slug」去重，再按标题完全匹配/前缀/包含、slug 命中、各词中的名次与重复命中加权排序，只保留前 `limit` 条。排序是本地字面相关性启发式，不是 WeKnora rerank 模型分数，也不是答案正确概率；被合并页面最多保留一个摘要或命中片段，并标注贡献该页面的 `matchedQueries`。
+- `wikiQueries` 列出实际有响应的查询词；`sources.wiki.queries` 与 `failedQueries` 给出对应来源诊断。部分词失败而仍有命中时，保留结果并把 `sources.wiki.status` 与顶层 `outcome` 标为 `partial`、`partial: true`，警告中列出失败词；不返回“资料不存在”的结论。若失败词之外只有空批次，则 Wiki 来源记为失败，而不是可靠的空结果；另一来源成功时仍返回 `partial`。两个来源都失败才报工具错误。
+- 搜索摘要是召回线索，不代表一定直接回答问题。`found`/分数只表示有候选；模型应读取命中的原文或 Wiki 全文，核对版本、状态与新鲜度，并优先按实时源码、配置、测试或运行结果验证。
 
 ### 可选的知识库管理工具（默认关闭）
 
@@ -219,12 +231,14 @@ npm test
 pnpm pack        # prepack 运行检查和测试，生成可安装 tarball
 ```
 
-测试使用 `node:test` 与本机模拟上游，不依赖真实 WeKnora 或真实 API Key。覆盖客户端注册与词典（不发布输入框提示按钮）、凭据不回显、官方客户端网关与远程检索、设置迁移与校验、项目/会话优先和路径边界、统一搜索融合与部分失败、`outcome`/`sources`/`nextActions` 与逐条读取建议、有界摘录与不存在/截断提示、文档分页与归属校验、Wiki 摘要/正文与 Unicode 安全续读窗口、版本状态新鲜度、只读三工具注册与无 pre-step 钩子、可选管理工具注册/参数校验/工作区文件边界/错误脱敏、完全控制工具的路由/路径/参数/响应限制与敏感字段脱敏，以及托管 Key 创建、幂等同步、只读/管理/完全控制模式切换、降级、轮换、吊销与防接管。客户端测试还检查设置分区可访问标记、错误所在分区提示、隐私字段不回传、中英文静态文案完整性与新版分区无遗漏。它们验证注册契约与代码路径，不代表任何模型每次都会调用工具，也不代替真实 WeKnora 的质量或权限审计。仓库内保留 `wiki-tools.js` 作为统一入口复用的 Wiki 搜索/阅读实现；旧 `retrieval-context.js`、`scoped-retrieval.js` 与独立 Wiki 注册工具已移除。
+测试使用 `node:test` 与本机模拟上游，不依赖真实 WeKnora 或真实 API Key。覆盖客户端注册与词典（不发布输入框提示按钮）、凭据不回显、官方客户端网关与远程检索、设置迁移与校验、项目/会话优先和路径边界、统一搜索融合与部分失败、Wiki 聚焦词规划/数量与语言边界、跨词合并去重的字面排序与不修改传输结果、原始查询+扩展查询的协同、部分词失败与空批次判定、`outcome`/`sources`/`nextActions` 与逐条读取建议、有界摘录与不存在/截断提示、文档分页与归属校验、Wiki 摘要/正文与 Unicode 安全续读窗口、版本状态新鲜度、只读三工具注册与无 pre-step 钩子、可选管理工具注册/参数校验/工作区文件边界/错误脱敏、完全控制工具的路由/路径/参数/响应限制与敏感字段脱敏，以及托管 Key 创建、幂等同步、只读/管理/完全控制模式切换、降级、轮换、吊销与防接管。客户端测试还检查设置分区可访问标记、错误所在分区提示、隐私字段不回传、中英文静态文案完整性与新版分区无遗漏。它们验证注册契约与代码路径，不代表任何模型每次都会调用工具，也不代替真实 WeKnora 的质量或权限审计。仓库内保留 `wiki-tools.js` 作为统一入口复用的 Wiki 搜索/阅读实现；旧 `retrieval-context.js`、`scoped-retrieval.js` 与独立 Wiki 注册工具已移除。
 
 ```text
 dsh-weknora-ui/
 ├─ index.js                Host：配置、网关、状态、托管授权与统一工具/技能接入
 ├─ unified-retrieval.js    Host：模型面唯一三个工具；并行融合 RAG 与 Wiki、按类型读取
+├─ retrieval-query.js      Host：Wiki 本地聚焦词规划与跨词字面相关性合并
+├─ retrieval-evidence.js   Host：文档证据聚合、定位器、新鲜度与脱敏元数据
 ├─ wiki-tools.js           Host：Wiki 搜索/阅读底层辅助（仅经统一入口暴露）
 ├─ knowledge-context.js    Host：本地项目/会话允许范围解析（无提示注入）
 ├─ knowledge-management.js Host：可选知识库创建、文档列表与工作区文件上传工具
@@ -237,7 +251,7 @@ dsh-weknora-ui/
 ├─ locale/                 中英文插件名称与描述
 ├─ icon.svg                插件图标
 ├─ LICENSE                 MIT
-└─ test/                   node:test 自动化测试（10 个测试文件）
+└─ test/                   node:test 自动化测试（12 个测试文件）
 ```
 
 许可证：[MIT](./LICENSE)。
