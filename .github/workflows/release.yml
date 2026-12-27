@@ -13,12 +13,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Check out tagged source
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: "22"
+
+      - name: Install runtime dependency
+        run: npm install --ignore-scripts --no-audit --no-fund --no-package-lock
 
       - name: Run tests and build plugin tarball
         run: |
@@ -30,7 +33,12 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.ref_name }}
         run: |
-          gh release create "$TAG" ./dsh-weknora-ui-*.tgz \
-            --verify-tag \
-            --generate-notes \
-            --title "dsh-weknora-ui $TAG"
+          asset="./dsh-weknora-ui-${TAG#v}.tgz"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$asset" --clobber
+          else
+            gh release create "$TAG" "$asset" \
+              --verify-tag \
+              --generate-notes \
+              --title "dsh-weknora-ui $TAG"
+          fi
