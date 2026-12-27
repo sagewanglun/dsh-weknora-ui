@@ -2,10 +2,13 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   attachEvidenceLink,
+  attachEvidenceReaderLink,
   documentOpenUrl,
+  documentReaderUrl,
   gatewayLinkBaseUrl,
   normalizeLinkBaseUrl,
   wikiOpenUrl,
+  wikiReaderUrl,
 } from '../source-links.js'
 
 test('source link origins accept deployment subpaths and reject unsafe or ambiguous values', () => {
@@ -76,4 +79,38 @@ test('evidence cards and their passages share one trusted document link without 
   assert.equal('openUrl' in incomplete, false)
   assert.equal('openUrl' in incomplete.passages[0], false)
   assert.equal(first.ref, 'D1')
+})
+
+test('the loopback reader links are namespaced, opaque and carry no credential', () => {
+  const base = 'http://127.0.0.1:62080'
+  const kb = 'kb/a ?#雪'
+  const doc = '文档/一?#'
+  const document = new URL(documentReaderUrl(base, kb, doc))
+  assert.equal(document.pathname, '/dsh-weknora/source/document')
+  assert.equal(document.searchParams.get('knowledgeBaseId'), kb)
+  assert.equal(document.searchParams.get('knowledgeId'), doc)
+  assert.equal(document.searchParams.has('apiKey'), false)
+  assert.equal(document.username, '')
+  assert.equal(document.hash, '')
+
+  const wiki = new URL(wikiReaderUrl(base, 'kb-a', 'concept/release/研发 规范'))
+  assert.equal(wiki.pathname, '/dsh-weknora/source/wiki')
+  assert.equal(wiki.searchParams.get('knowledgeBaseId'), 'kb-a')
+  assert.equal(wiki.searchParams.get('slug'), 'concept/release/研发 规范')
+  assert.equal(wiki.searchParams.has('knowledgeId'), false)
+
+  assert.equal(documentReaderUrl(base, 'kb-a', ''), undefined)
+  assert.equal(wikiReaderUrl('javascript:alert(1)', 'kb-a', 'concept/release'), undefined)
+  assert.equal(wikiReaderUrl(base, '', 'concept/release'), undefined)
+  assert.equal(wikiReaderUrl(base, 'kb-a', 'a\nb'), undefined)
+})
+
+test('reader links are attached to cards and passages without mutating other fields', () => {
+  const card = { ref: 'D1', knowledgeBaseId: 'kb-a', knowledgeId: 'doc-1', passages: [{ ref: 'D1.1' }] }
+  const incomplete = { ref: 'D2', knowledgeBaseId: 'kb-a' }
+  attachEvidenceReaderLink([card, incomplete], 'http://127.0.0.1:62080')
+  assert.equal(card.openUrl, 'http://127.0.0.1:62080/dsh-weknora/source/document?knowledgeBaseId=kb-a&knowledgeId=doc-1')
+  assert.equal(card.passages[0].openUrl, card.openUrl)
+  assert.equal('openUrl' in incomplete, false)
+  assert.equal(card.ref, 'D1')
 })

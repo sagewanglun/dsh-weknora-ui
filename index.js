@@ -20,6 +20,7 @@ import {
 } from '@wxg-prc-cpg/dsh-weknora'
 import { applyUnifiedTools } from './unified-retrieval.js'
 import { gatewayLinkBaseUrl } from './source-links.js'
+import { createSourceReader } from './source-reader.js'
 import { applyManagementTools } from './knowledge-management.js'
 import { applyWorkspaceControlTools } from './workspace-control.js'
 import { registerResearchSkill, RESEARCH_SKILL_NAME } from './research-skill.js'
@@ -390,6 +391,7 @@ function probeUpstream(upstream, timeoutMs = 2500) {
 export function createGateway(config) {
   const { upstream, proxyHost, proxyPort } = config
   const observeAuthorization = typeof config.onAuthorization === 'function' ? config.onAuthorization : undefined
+  const handleLocalRequest = typeof config.handleLocalRequest === 'function' ? config.handleLocalRequest : undefined
   const client = upstream.protocol === 'https:' ? https : http
   const sockets = new Set()
 
@@ -405,7 +407,23 @@ export function createGateway(config) {
     res.end(`<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>WeKnora unavailable</title><body style="margin:0;font:15px/1.6 system-ui,sans-serif;padding:32px;color:#3c4654"><h2 style="margin:0 0 8px">WeKnora 暂时不可用</h2><p style="margin:0;color:#6b7684">${message}</p></body></html>`)
   }
 
-  const server = http.createServer((req, res) => {
+  const server = http.createServer(async (req, res) => {
+    // Plugin-owned pages (currently the credential-free read-only source
+    // reader) win only for their own namespace. Every other request remains
+    // an unchanged pass-through to the official WeKnora application.
+    if (handleLocalRequest) {
+      try {
+        if (await handleLocalRequest(req, res)) return
+      } catch {
+        if (!res.headersSent) {
+          res.writeHead(500, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' })
+          res.end('dsh-weknora-ui local page failed')
+        } else {
+          res.destroy()
+        }
+        return
+      }
+    }
     try {
       // The listener retains nothing itself; the plugin's auth session keeps
       // only a shape-checked access token in memory for explicit provisioning.
@@ -572,7 +590,12 @@ export function apply(ctx, config) {
   // The embedded SPA's login is observed only in this closure. It is never
   // written to the profile, returned by an endpoint, or echoed in a log line.
   const authSession = createAuthSession({ upstream: resolved.upstream })
-  const gateway = createGateway({ ...resolved, onAuthorization: authSession.observeRequest })
+  const sourceReader = createSourceReader(retrievalRuntime)
+  const gateway = createGateway({
+    ...resolved,
+    onAuthorization: authSession.observeRequest,
+    handleLocalRequest: sourceReader,
+  })
   let address = null
   let listenError = null
   let provisionBusy = false
@@ -592,6 +615,7 @@ export function apply(ctx, config) {
       // workspace. Expose its browser-usable loopback origin as the default
       // citation target; an explicit retrieval.linkBaseUrl takes precedence.
       retrievalRuntime.openBaseUrl = gatewayLinkBaseUrl(value.host, value.port)
+      retrievalRuntime.readerBaseUrl = retrievalRuntime.openBaseUrl
       ctx.logger?.info?.(`dsh-weknora-ui: ${resolved.upstream.origin} is available at http://${value.host}:${value.port}`)
       return value
     },

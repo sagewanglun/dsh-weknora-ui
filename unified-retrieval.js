@@ -7,7 +7,14 @@ import { createTools as createOfficialTools } from '@wxg-prc-cpg/dsh-weknora'
 import { createWikiTools, WikiError } from './wiki-tools.js'
 import { resolveToolScope } from './knowledge-context.js'
 import { mergeWikiBatches, planWikiQueries } from './retrieval-query.js'
-import { attachEvidenceLink, documentOpenUrl, wikiOpenUrl } from './source-links.js'
+import {
+  attachEvidenceLink,
+  attachEvidenceReaderLink,
+  documentOpenUrl,
+  documentReaderUrl,
+  wikiOpenUrl,
+  wikiReaderUrl,
+} from './source-links.js'
 import {
   applyDocumentMetadata,
   buildRetrievalFacets,
@@ -169,7 +176,16 @@ export function createUnifiedTools(runtime) {
   const listName = `${prefix}_list_knowledge_bases`
   const defaultLimit = Math.max(1, Math.min(20, config.maxResults ?? 8))
   const maxWikiChars = Math.max(500, Math.min(30000, runtime.maxReadChars ?? 12000))
-  const linkBase = () => config.linkBaseUrl || runtime.openBaseUrl
+  // An explicit public front-end address keeps the official SPA deep link.
+  // With the default loopback gateway, prefer the plugin's read-only reader:
+  // the API credential used for retrieval is not an SPA browser login.
+  const officialBase = () => config.linkBaseUrl || (runtime.readerBaseUrl ? undefined : runtime.openBaseUrl)
+  const documentLink = (knowledgeBaseId, knowledgeId) => officialBase()
+    ? documentOpenUrl(officialBase(), knowledgeBaseId, knowledgeId)
+    : documentReaderUrl(runtime.readerBaseUrl, knowledgeBaseId, knowledgeId)
+  const wikiLink = (knowledgeBaseId, slug) => officialBase()
+    ? wikiOpenUrl(officialBase(), knowledgeBaseId, slug)
+    : wikiReaderUrl(runtime.readerBaseUrl, knowledgeBaseId, slug)
   const metadataCache = new Map()
   // The outer facade resolves scope once (including the visible-bases fallback
   // when no explicit ids are bound). Give the internal Wiki calls that already
@@ -428,13 +444,14 @@ export function createUnifiedTools(runtime) {
       if (ragSettled.status === 'fulfilled' && evidence.length) {
         await enrichEvidence(evidence, ids, exec.signal, now)
       }
-      attachEvidenceLink(evidence, linkBase())
+      if (officialBase()) attachEvidenceLink(evidence, officialBase())
+      else attachEvidenceReaderLink(evidence, runtime.readerBaseUrl)
       const retrieval = ragValue?.retrieval ?? { requestedMode: mode, effectiveMode: mode }
       const pages = Array.isArray(wikiValue?.hits) ? wikiValue.hits.slice(0, limit) : []
       const articles = pages.map((page, index) => {
         const { summary, snippet, matchedQueries, ...metadata } = page
         const citation = citationFor({ ...metadata, knowledgeBaseId: metadata.knowledgeBaseId || ids[0] }, index)
-        const openUrl = wikiOpenUrl(linkBase(), citation.knowledgeBaseId, citation.slug)
+        const openUrl = wikiLink(citation.knowledgeBaseId, citation.slug)
         return {
           ...citation,
           ...(openUrl ? { openUrl } : {}),
@@ -637,7 +654,7 @@ export function createUnifiedTools(runtime) {
           ref: 'W1',
           knowledgeBaseId: raw.citation?.knowledgeBaseId || args.knowledgeBaseId,
         }
-        const openUrl = wikiOpenUrl(linkBase(), citation.knowledgeBaseId, citation.slug)
+        const openUrl = wikiLink(citation.knowledgeBaseId, citation.slug)
         if (openUrl) citation.openUrl = openUrl
         const lines = [
           wikiLine(citation),
@@ -682,7 +699,7 @@ export function createUnifiedTools(runtime) {
         fetchedAt: new Date().toISOString(),
         freshness: freshnessOf(typeof metadata.updated_at === 'string' ? metadata.updated_at : undefined),
       }
-      const openUrl = documentOpenUrl(linkBase(), citation.knowledgeBaseId, knowledgeId)
+      const openUrl = documentLink(citation.knowledgeBaseId, knowledgeId)
       if (openUrl) citation.openUrl = openUrl
       const nextPage = value.page + 1
       const docParts = [`knowledgeId ${knowledgeId}`, `知识库 ${metadata.knowledge_base_id}`]

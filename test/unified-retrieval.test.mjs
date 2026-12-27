@@ -734,6 +734,35 @@ test('search exposes verified gateway links on evidence cards and Wiki articles,
   assert.equal(plain.rendered.includes('引用时可使用来源的 openUrl'), false)
 })
 
+test('the default loopback gateway links to the login-free reader; an explicit public frontend still wins', async () => {
+  const { runtime } = fixture({
+    openBaseUrl: 'http://127.0.0.1:62080',
+    readerBaseUrl: 'http://127.0.0.1:62080',
+  })
+  const definitions = tools(createUnifiedTools(runtime))
+  const result = await definitions.weknora_search.execute({ query: '发布' }, exec)
+  const docLink = 'http://127.0.0.1:62080/dsh-weknora/source/document?knowledgeBaseId=kb-a&knowledgeId=doc-1'
+  assert.equal(result.evidence[0].openUrl, docLink)
+  assert.equal(result.evidence[0].passages[0].openUrl, docLink)
+  assert.match(result.wiki[0].openUrl, /^http:\/\/127\.0\.0\.1:62080\/dsh-weknora\/source\/wiki\?/)
+  assert.equal(new URL(result.wiki[0].openUrl).searchParams.get('knowledgeBaseId'), 'kb-a')
+  assert.equal(new URL(result.wiki[0].openUrl).searchParams.get('slug'), 'concept/release')
+  assert.match(result.rendered, /\[打开原文档\]\(http:\/\/127\.0\.0\.1:62080\/dsh-weknora\/source\/document\?/)
+  assert.equal(result.wiki[0].openUrl.includes('apiKey'), false)
+
+  const doc = await definitions.weknora_read_document.execute({ knowledgeId: 'doc-1', page: 1, pageSize: 1 }, exec)
+  assert.equal(doc.openUrl, docLink)
+  assert.equal(doc.citation.openUrl, docLink)
+  const wiki = await definitions.weknora_read_document.execute({ knowledgeBaseId: 'kb-a', slug: 'concept/release' }, exec)
+  assert.match(wiki.openUrl, /^http:\/\/127\.0\.0\.1:62080\/dsh-weknora\/source\/wiki\?/)
+  assert.equal(wiki.citation.openUrl, wiki.openUrl)
+
+  runtime.config.linkBaseUrl = 'https://kb.example.test/weknora'
+  const official = await definitions.weknora_search.execute({ query: '发布' }, exec)
+  assert.match(official.evidence[0].openUrl, /^https:\/\/kb\.example\.test\/weknora\/platform\/knowledge-bases\/kb-a\?knowledge_id=doc-1$/)
+  assert.match(official.wiki[0].openUrl, /^https:\/\/kb\.example\.test\/weknora\/platform\/knowledge-bases\/kb-a\?tab=wiki&slug=concept%2Frelease$/)
+})
+
 test('document and Wiki reads return the same trusted clickable link for the original page', async () => {
   const { runtime } = fixture({ openBaseUrl: 'http://127.0.0.1:62080' })
   const read = tools(createUnifiedTools(runtime)).weknora_read_document

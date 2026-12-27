@@ -316,8 +316,10 @@ test('citation link settings are sanitized, validated and always sent explicitly
       assert.equal(typeof dictionary[key] === 'string' && dictionary[key].length > 0, true, key)
     }
   }
-  assert.match(ZH.adminLinkBaseHint, /默认使用本插件的 WeKnora 工作台地址/)
-  assert.match(EN.adminLinkBaseHint, /Leave blank to use the workspace served by this plugin/)
+  assert.match(ZH.adminLinkBaseHint, /免登录的只读原文页/)
+  assert.match(ZH.adminLinkBaseHint, /不会被检索 API Key 自动登录/)
+  assert.match(EN.adminLinkBaseHint, /login-free, read-only page/)
+  assert.match(EN.adminLinkBaseHint, /does not sign the official workspace in automatically/)
   assert.match(source, /htmlFor: 'dsh-weknora-config-linkbase'/)
   assert.match(source, /retrieval\.linkBaseUrl = linkBaseUrl/)
 })

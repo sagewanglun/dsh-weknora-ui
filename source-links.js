@@ -76,6 +76,40 @@ export function wikiOpenUrl(baseValue, knowledgeBaseId, slug) {
   return url.toString()
 }
 
+function readerRoute(baseUrl, kind, values) {
+  const root = base(baseUrl)
+  if (!root) return undefined
+  const url = new URL(root)
+  const prefix = url.pathname.replace(/\/+$/, '')
+  url.pathname = `${prefix}/dsh-weknora/source/${kind}`
+  for (const [key, value] of values) {
+    const clean = id(value)
+    if (!clean) return undefined
+    url.searchParams.set(key, clean)
+  }
+  return url.toString()
+}
+
+/**
+ * Trusted link to the plugin's loopback source viewer. The route is served by
+ * the gateway itself, not by the official SPA, and never carries a credential:
+ * the host reads the source with the configured retrieval key on demand.
+ */
+export function documentReaderUrl(baseValue, knowledgeBaseId, knowledgeId) {
+  return readerRoute(baseValue, 'document', [
+    ['knowledgeBaseId', knowledgeBaseId],
+    ['knowledgeId', knowledgeId],
+  ])
+}
+
+/** Trusted link to the read-only viewer for one versioned Wiki page. */
+export function wikiReaderUrl(baseValue, knowledgeBaseId, slug) {
+  return readerRoute(baseValue, 'wiki', [
+    ['knowledgeBaseId', knowledgeBaseId],
+    ['slug', slug],
+  ])
+}
+
 /**
  * Browser-usable origin for this plugin's gateway. Wildcard listen addresses
  * are not navigable, so they map to the corresponding loopback address.
@@ -97,6 +131,20 @@ export function attachEvidenceLink(cards, baseValue) {
   for (const card of cards) {
     if (!card || typeof card !== 'object') continue
     const openUrl = documentOpenUrl(baseValue, card.knowledgeBaseId, card.knowledgeId)
+    if (!openUrl) continue
+    card.openUrl = openUrl
+    for (const passage of Array.isArray(card.passages) ? card.passages : []) {
+      if (passage && typeof passage === 'object') passage.openUrl = openUrl
+    }
+  }
+}
+
+/** Attach a loopback reader link (rather than an official SPA deep link). */
+export function attachEvidenceReaderLink(cards, baseValue) {
+  if (!Array.isArray(cards)) return
+  for (const card of cards) {
+    if (!card || typeof card !== 'object') continue
+    const openUrl = documentReaderUrl(baseValue, card.knowledgeBaseId, card.knowledgeId)
     if (!openUrl) continue
     card.openUrl = openUrl
     for (const passage of Array.isArray(card.passages) ? card.passages : []) {
