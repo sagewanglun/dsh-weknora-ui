@@ -30,20 +30,33 @@ dsh plugin --profile web add dsh-weknora-ui
 从源码本地打包：
 
 ```sh
-  pnpm pack                       # 生成 dsh-weknora-ui-0.6.4.tgz；prepack 会运行语法检查与测试
-  dsh plugin --profile web add ./dsh-weknora-ui-0.6.4.tgz
+  pnpm pack                       # 生成 dsh-weknora-ui-0.6.6.tgz；prepack 会运行语法检查与测试
+  dsh plugin --profile web add ./dsh-weknora-ui-0.6.6.tgz
 ```
 
 将 `web` 换成实际 profile；也可以在 DSH 插件管理器安装/启用。包不含 `node_modules`、测试或本机配置；运行时依赖 `@wxg-prc-cpg/dsh-weknora` 由包管理器安装。
 
-1. 在 **插件 → 已安装 → WeKnora 知识库** 打开组件详情。首次加载使用 `cordis.patch.yml` 的默认值；`WEKNORA_UI_UPSTREAM` 可覆盖首次安装的嵌入地址。
-2. 在设置中填写内嵌前端地址并保存，DSH 会自动重载插件。
-3. 打开左侧 **知识库** 并在 WeKnora 中登录；需要时刷新设置页的知识库列表。
-4. 在 **组织身份与知识设置** 中启用企业知识工具，选择凭据和全局知识库范围：
+1. 在 **插件 → 已安装 → WeKnora 知识库** 打开组件详情。首次加载使用 `cordis.patch.yml` 的默认值；`WEKNORA_UI_UPSTREAM` 可覆盖首次安装的嵌入地址。顶部概览会显示当前检索状态、凭据类型、工具数量与默认范围；「重新检测」会重新读取 Host 配置和连接状态。
+2. 通常保持默认地址即可。需要换内嵌前端时，打开 **高级设置 → 内嵌知识库前端地址** 并保存，DSH 会自动重载插件。
+3. 打开左侧 **知识库** 并在 WeKnora 中登录；然后回到插件设置，在 **连接与凭据 → 重新检测** 刷新身份、知识库列表与授权提示。
+4. 在 **连接与凭据** 中选择凭据，在 **检索与能力** 中启用企业知识工具，在 **知识范围** 中选择全局知识库及可选的局部绑定：
    - **自动配置（推荐，需组织所有者）**：要求检索服务沿用嵌入服务的默认端点。默认创建或同步仅 `retrieve` 的专用 Key。若还需要让模型管理知识库，勾选「允许模型管理知识库」并确认权限变化，Host 会重新核验 `/auth/me` 身份，再把同一托管 Key 同步为 `retrieve` + `ingest` + `manage_kbs`，并允许其访问当前组织全部知识库（WeKnora 要求创建知识库时 allowlist 为空）。关闭该开关并确认后，会同步回只读权限和配置的知识库范围。
    - **完全控制（可选，高风险）**：只有明确需要模型调用 WeKnora 完整工作区 REST API 时才开启。托管方式需已授权完全控制的组织所有者再次确认并同步为 `full_access` Key；手动方式需自行在控制台授予 `full_access`。该模式不存在知识库范围内的删除/覆盖保护，默认关闭。详细限制和风险见下文。
    - **手动 API Key**：在 WeKnora 控制台按用途创建 Key 并粘贴：只读检索需 `retrieve`；开启知识库管理还需 `ingest` 与 `manage_kbs`，并授权所需知识库。可同时填写独立检索 `baseUrl`；此路径不要求组织所有者身份。
-5. 保存并等待重载完成。之后在普通会话中，模型会在需要企业内部知识时自行调用工具，例如先 `weknora_search` 查规范或接口，再按 `knowledgeId` 读取文档或用 `knowledgeBaseId + slug` 阅读 Wiki 页面。
+5. 修改设置后会出现底部保存条，保存并等待重载完成；有未保存修改时可用「撤销更改」恢复上次保存的设置，且页面会提示离开前确认。没有草稿或提示时保存条会隐藏。之后在普通会话中，模型会在需要企业内部知识时自行调用工具，例如先 `weknora_search` 查规范或接口，再按 `knowledgeId` 读取文档或用 `knowledgeBaseId + slug` 阅读 Wiki 页面。
+
+### 设置页分区（0.6.6+）
+
+旧版一页堆叠的表单已重排为顶部状态概览 + 四个分区。切换分区不会丢失未保存的草稿，凭据和密钥仍只保存在 Host。
+
+| 分区 | 用途 |
+| --- | --- |
+| **连接与凭据** | 查看当前组织身份与托管密钥状态；开启自动配置或填写手动 API Key。删除、吊销等高风险操作折叠显示。 |
+| **检索与能力** | 启用/停用企业知识工具，查看将注册的三个只读工具，按需开启知识库管理；完全控制折叠在单独的高风险区域，并显示与托管密钥的权限同步提示。 |
+| **知识范围** | 选择全局知识库（可搜索过滤、把当前筛选结果加入范围或明确改为允许全部可见），管理项目与会话绑定。每条绑定的知识库选择默认折叠，继承/覆盖关系更清楚。取消最后一个指定知识库会被拦截，避免无意间把范围放宽为全部可见。 |
+| **高级设置** | 独立检索服务地址、结果/摘录/读取/超时上限、工具名前缀、租户 ID 与内嵌前端地址。 |
+
+四个分区都支持键盘左右方向键、Home/End 切换。`管理`相关设置发生变化后会提示到「连接与凭据」确认并同步托管密钥。设置字段与 YAML 结构不变。
 
 ### 默认三个只读工具
 
@@ -156,7 +169,7 @@ dsh plugin --profile web add dsh-weknora-ui
 | `scope.projects` | `[]`，最多 100 项 | `{ path, label?, knowledgeBaseIds }`；`path` 为绝对路径，平台规范化后不可重复；`label` 最多 80 字符 |
 | `scope.sessions` | `[]`，最多 100 项 | `{ sessionId, label?, knowledgeBaseIds }`；会话 ID 非空且唯一，最多 256 字符；`label` 最多 80 字符；空范围列表继承 |
 
-`tools`、`chatTimeoutMs`、`resourceUrls` 仅保留为兼容官方客户端的内部值，不是用户可调开关；默认模型面固定为三个只读工具，显式开启 `management.enabled` 后再增加三个管理工具，显式开启 `control.enabled` 后再增加一个工作区 API 工具，没有 `ask`、Wiki 专用工具或 `auto`。**从 0.3.x 升级** 时，旧 `context.projects/sessions` 会迁移为 `scope`，旧 `wiki.maxReadChars` 迁移为顶层 `maxReadChars`；旧 `auto`、`context.enabled/injectBrief/timeoutMs`、`wiki.enabled` 与逐工具开关不再生效也不写回。下次保存时，旧自动注入配置被清理，项目和会话允许范围继续生效。若旧 `context.enabled` 曾设为 `false`，迁移仍保留其中的显式绑定；需要停用某条绑定时从新设置中移除即可。**从 0.4.x 升级** 时未设置 `management.enabled` 会继承为 `false`，原检索工具与托管只读 Key 保持不变。**从 0.5.x 升级** 时未设置 `control.enabled` 会继承为 `false`，不改变托管 Key 权限；只有在用户明确确认并同步后，插件才会把托管 Key 改为 `full_access`。
+`tools`、`chatTimeoutMs`、`resourceUrls` 仅保留为兼容官方客户端的内部值，不是用户可调开关；默认模型面固定为三个只读工具，显式开启 `management.enabled` 后再增加三个管理工具，显式开启 `control.enabled` 后再增加一个工作区 API 工具，没有 `ask`、Wiki 专用工具或 `auto`。**从 0.3.x 升级** 时，旧 `context.projects/sessions` 会迁移为 `scope`，旧 `wiki.maxReadChars` 迁移为顶层 `maxReadChars`；旧 `auto`、`context.enabled/injectBrief/timeoutMs`、`wiki.enabled` 与逐工具开关不再生效也不写回。下次保存时，旧自动注入配置被清理，项目和会话允许范围继续生效。若旧 `context.enabled` 曾设为 `false`，迁移仍保留其中的显式绑定；需要停用某条绑定时从新设置中移除即可。**从 0.4.x 升级** 时未设置 `management.enabled` 会继承为 `false`，原检索工具与托管只读 Key 保持不变。**从 0.5.x 升级** 时未设置 `control.enabled` 会继承为 `false`，不改变托管 Key 权限；只有在用户明确确认并同步后，插件才会把托管 Key 改为 `full_access`。**从 0.6.4 升级到 0.6.6** 仅重排设置界面并增加状态概览、搜索过滤、草稿保存条、离开保护与防止取消最后一个知识库时意外扩大范围；不改配置字段、凭据或检索行为。
 
 **独立检索地址**：`retrieval.baseUrl` 可指向另一主机或端口的 WeKnora API；状态探测使用该地址而不是内嵌前端地址。自动托管 Key 只在默认共享端点可用；独立远程服务请使用手动 Key。模型工具只使用 `retrieval.apiKey`，不使用 iframe 登录 Cookie。
 
@@ -204,7 +217,7 @@ npm test
 pnpm pack        # prepack 运行检查和测试，生成可安装 tarball
 ```
 
-测试使用 `node:test` 与本机模拟上游，不依赖真实 WeKnora 或真实 API Key。覆盖客户端注册与词典（不发布输入框提示按钮）、凭据不回显、官方客户端网关与远程检索、设置迁移与校验、项目/会话优先和路径边界、统一搜索融合与部分失败、`outcome`/`sources`/`nextActions` 与逐条读取建议、有界摘录与不存在/截断提示、文档分页与归属校验、Wiki 摘要/正文与 Unicode 安全续读窗口、版本状态新鲜度、只读三工具注册与无 pre-step 钩子、可选管理工具注册/参数校验/工作区文件边界/错误脱敏、完全控制工具的路由/路径/参数/响应限制与敏感字段脱敏，以及托管 Key 创建、幂等同步、只读/管理/完全控制模式切换、降级、轮换、吊销与防接管。它们验证注册契约与代码路径，不代表任何模型每次都会调用工具，也不代替真实 WeKnora 的质量或权限审计。仓库内保留 `wiki-tools.js` 作为统一入口复用的 Wiki 搜索/阅读实现；旧 `retrieval-context.js`、`scoped-retrieval.js` 与独立 Wiki 注册工具已移除。
+测试使用 `node:test` 与本机模拟上游，不依赖真实 WeKnora 或真实 API Key。覆盖客户端注册与词典（不发布输入框提示按钮）、凭据不回显、官方客户端网关与远程检索、设置迁移与校验、项目/会话优先和路径边界、统一搜索融合与部分失败、`outcome`/`sources`/`nextActions` 与逐条读取建议、有界摘录与不存在/截断提示、文档分页与归属校验、Wiki 摘要/正文与 Unicode 安全续读窗口、版本状态新鲜度、只读三工具注册与无 pre-step 钩子、可选管理工具注册/参数校验/工作区文件边界/错误脱敏、完全控制工具的路由/路径/参数/响应限制与敏感字段脱敏，以及托管 Key 创建、幂等同步、只读/管理/完全控制模式切换、降级、轮换、吊销与防接管。客户端测试还检查设置分区可访问标记、错误所在分区提示、隐私字段不回传、中英文静态文案完整性与新版分区无遗漏。它们验证注册契约与代码路径，不代表任何模型每次都会调用工具，也不代替真实 WeKnora 的质量或权限审计。仓库内保留 `wiki-tools.js` 作为统一入口复用的 Wiki 搜索/阅读实现；旧 `retrieval-context.js`、`scoped-retrieval.js` 与独立 Wiki 注册工具已移除。
 
 ```text
 dsh-weknora-ui/
@@ -217,7 +230,7 @@ dsh-weknora-ui/
 ├─ retrieval-settings.js   Host：新设置 schema、旧字段迁移、凭据合并与脱敏视图
 ├─ research-skill.js       Host：指导模型按需检索、按类型读取、核验与引用
 ├─ provisioning.js         Host：内存组织登录态与托管 Key 生命周期
-├─ client.js               Client：侧边栏/嵌入工作台与插件设置表单
+├─ client.js               Client：侧边栏/嵌入工作台与分区式插件设置页
 ├─ cordis.patch.yml        bundle 默认前端与网关配置
 ├─ locale/                 中英文插件名称与描述
 ├─ icon.svg                插件图标

@@ -222,6 +222,10 @@ test('admin settings keep knowledge management opt-in, allowlisted and explicit 
   } = module.__test
   const snapshot = normalizeAdminSnapshot({
     ok: true,
+    retrieval: {
+      enabled: true, status: 'ready', tools: ['weknora_search', 'weknora_read_document'],
+      apiKey: 'must-not-leak', requestHeaders: { 'X-API-Key': 'must-not-leak' },
+    },
     settings: {
       enabled: true, credentialSaved: true, managedCredential: true,
       management: {
@@ -238,6 +242,8 @@ test('admin settings keep knowledge management opt-in, allowlisted and explicit 
   })
   assert.equal(JSON.stringify(snapshot).includes('must-not-leak'), false)
   assert.equal(JSON.stringify(snapshot).includes('full_access'), false)
+  assert.equal(snapshot.retrieval.status, 'ready')
+  assert.deepEqual([...snapshot.retrieval.tools], ['weknora_search', 'weknora_read_document'])
 
   const form = adminFormFromSettings(snapshot.settings)
   assert.equal(form.management, true)
@@ -266,4 +272,78 @@ test('admin settings keep knowledge management opt-in, allowlisted and explicit 
   assert.match(EN.adminConfirmManagement, /manage_kbs/)
   assert.match(ZH.adminManagementScopeWrite, /全部知识库/)
   assert.match(EN.adminManagementScopeWrite, /all knowledge bases/)
+})
+
+test('settings navigation exposes four accessible tabs and maps validation errors to their field group', () => {
+  const { module } = loadClient()
+  const { adminErrorTab, ZH, EN } = module.__test
+  assert.equal(adminErrorTab('adminInvalidApiKey'), 'connection')
+  assert.equal(adminErrorTab('adminInvalidManualManaged'), 'connection')
+  for (const key of ['adminInvalidManagement', 'adminInvalidControl', 'adminInvalidNoTool', 'adminNeedEnable']) {
+    assert.equal(adminErrorTab(key), 'capabilities', key)
+  }
+  for (const key of ['adminInvalidKb', 'adminInvalidScope', 'adminInvalidProject', 'adminInvalidSession']) {
+    assert.equal(adminErrorTab(key), 'scope', key)
+  }
+  for (const key of [
+    'adminInvalidNumber', 'adminInvalidInteger', 'adminInvalidBaseUrl', 'adminInvalidPrefix', 'adminInvalidId',
+    'adminNeedDefaultEndpoint', 'configInvalidUrl', 'configInvalidCredentials', 'configInvalidQuery',
+  ]) {
+    assert.equal(adminErrorTab(key), 'advanced', key)
+  }
+  assert.equal(adminErrorTab('configLoadFailed'), null)
+  assert.equal(source.includes('advancedOpen'), false, 'the old single advanced disclosure should stay removed')
+  for (const token of ["role: 'tablist'", "role: 'tabpanel'", "role: 'tab'", "'aria-selected': activeTab === tab.id"]) {
+    assert.ok(source.includes(token), `missing accessible tab contract: ${token}`)
+  }
+  for (const key of [
+    'adminTabConnection', 'adminTabCapabilities', 'adminTabScope', 'adminTabAdvanced',
+    'adminTabsLabel', 'adminSectionConnectionDesc', 'adminSectionCapabilitiesDesc',
+    'adminSectionScopeDesc', 'adminSectionAdvancedDesc',
+    'adminOverviewCredential', 'adminOverviewTools', 'adminOverviewScope',
+    'adminKbFilter', 'adminKbSelectVisible', 'adminKbAllowAll', 'adminKbAllCount', 'adminKbMinimum', 'adminKbHidden',
+    'adminBindingInherit', 'adminBindingOverride', 'adminBindingResetKb',
+    'adminSavedState', 'adminDirtyTitle', 'adminDirtyHint', 'adminDiscard',
+    'adminHighRiskSummary', 'adminHighRiskOn', 'adminHighRiskOff',
+  ]) {
+    assert.equal(typeof ZH[key] === 'string' && ZH[key].length > 0, true, `missing Chinese copy for ${key}`)
+    assert.equal(typeof EN[key] === 'string' && EN[key].length > 0, true, `missing English copy for ${key}`)
+  }
+})
+
+test('removing the last explicit knowledge base never widens scope to all visible bases', () => {
+  const { module } = loadClient()
+  const { toggleKnowledgeBaseSelection, ZH, EN } = module.__test
+  assert.deepEqual(JSON.parse(JSON.stringify(toggleKnowledgeBaseSelection(['kb-a'], 'kb-a', false))), {
+    selected: ['kb-a'], blocked: true,
+  })
+  assert.deepEqual(JSON.parse(JSON.stringify(toggleKnowledgeBaseSelection(['kb-a', 'kb-b'], 'kb-b', false))), {
+    selected: ['kb-a'], blocked: false,
+  })
+  assert.deepEqual(JSON.parse(JSON.stringify(toggleKnowledgeBaseSelection([], 'kb-a', true))), {
+    selected: ['kb-a'], blocked: false,
+  })
+  assert.deepEqual(JSON.parse(JSON.stringify(toggleKnowledgeBaseSelection(['kb-a'], 'kb-b', true))), {
+    selected: ['kb-a', 'kb-b'], blocked: false,
+  })
+  assert.match(ZH.adminKbAllowAll, /全部可见/)
+  assert.match(EN.adminKbAllowAll, /all visible/i)
+  assert.match(ZH.adminKbAllCount, /\{visible\}/)
+  assert.match(EN.adminKbAllCount, /\{visible\}/)
+  assert.match(source, /dirty \|\| message\s+\?\s+h\('div', \{ className: 'dsh-weknora-savebar' \}/)
+  assert.ok(source.includes('const kbCountText = form.knowledgeBaseIds.length === 0'))
+})
+
+test('every literal localization key used by the client exists in both languages', () => {
+  const { module } = loadClient()
+  const { ZH, EN } = module.__test
+  const keys = new Set()
+  for (const match of source.matchAll(/\bt\('([^'\\]+)'\)/g)) keys.add(match[1])
+  assert.ok(keys.size > 100, 'the scan should cover the settings and workspace copy')
+  for (const key of keys) {
+    assert.equal(typeof ZH[key] === 'string' && ZH[key].length > 0, true, `missing Chinese copy for ${key}`)
+    assert.equal(typeof EN[key] === 'string' && EN[key].length > 0, true, `missing English copy for ${key}`)
+  }
+  const zhKeys = Object.keys(ZH)
+  assert.deepEqual(zhKeys.sort(), Object.keys(EN).sort(), 'language dictionaries should stay in sync')
 })
