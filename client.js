@@ -118,9 +118,12 @@ window.__ModuleLoader__.load({
       adminKeyHint: '密钥仅提交给 DSH Host，由后端使用 X-API-Key 调用配置的 WeKnora 服务。留空不会清除已保存的密钥。',
       adminClear: '保存时清除已保存的手动 API Key',
       adminBaseLabel: 'WeKnora 检索服务地址（可选）',
-      adminBaseHint: '留空时使用默认服务地址。填写时须为不含账号、查询参数或片段的 API 基地址；缺少 /api/v1 会自动补全。',
+      adminBaseHint: '留空即使用默认服务地址（输入框里的灰色文字是默认地址提示，不是已保存的值）。填写时须为不含账号、查询参数或片段的 API 基地址；缺少 /api/v1 会自动补全。',
       adminLinkBaseLabel: '引用链接的 WeKnora 前端地址（可选）',
-      adminLinkBaseHint: '用于生成“打开原文档 / 打开 Wiki 页面”的可点击链接。留空时，点击链接由本插件在后端读取并展示免登录的只读原文页；如需改为进入 WeKnora 官方工作台（由该站点管理登录态），可填写公开前端地址（可含部署子路径）。官方工作台不会被检索 API Key 自动登录。不要填写 /api/v1，不要包含账号、查询参数或片段。',
+      adminLinkBaseHint: '灰色文字只是默认地址提示，不是已填的值，一般留空即可。留空时点击引用由本插件在后端读取并展示免登录的只读原文页；只有想进入 WeKnora 官方工作台（该站点自行管理登录态）时才填写其公开前端地址。官方工作台不会被检索 API Key 自动登录。不要填 /api/v1，不要包含账号、查询参数或片段。',
+      adminLinkBasePlaceholder: '留空 = 免登录直接看原文',
+      adminLinkModeReader: '当前方式：免登录直接看原文。点击引用时由插件用只读检索凭据在后台取回正文，浏览器无需登录 WeKnora，也不会打开登录页。',
+      adminLinkModeOfficial: '当前方式：跳转到填写的官方前端。浏览器需已登录该站点的 WeKnora 账号；检索用的 API Key 不会让浏览器自动登录。',
       adminLinkBaseEffective: '当前引用链接前缀：{url}',
       adminInvalidLinkBaseUrl: '引用链接地址必须是不含账号、查询参数或片段的 http:// 或 https:// 前端地址（最多 2048 个字符）。',
       adminKbLabel: '允许检索的知识库范围',
@@ -398,9 +401,12 @@ window.__ModuleLoader__.load({
       adminKeyHint: 'The key is sent only to the DSH Host, which calls the configured WeKnora service with X-API-Key. Leaving it blank keeps the saved key.',
       adminClear: 'Clear the saved manual API key when saving',
       adminBaseLabel: 'WeKnora retrieval service URL (optional)',
-      adminBaseHint: 'Leave blank to use the default service. A custom address must be an API base without user info, query, or fragment; /api/v1 is appended when missing.',
+      adminBaseHint: 'Leave blank to use the default service (the grey text inside the box is only the default-address hint, not a saved value). A custom address must be an API base without user info, query, or fragment; /api/v1 is appended when missing.',
       adminLinkBaseLabel: 'WeKnora front-end URL for citation links (optional)',
-      adminLinkBaseHint: 'Used to generate clickable Open original document / Open Wiki page links. Leave blank and the plugin reads the source on the host and shows a login-free, read-only page. To open the official WeKnora workspace instead (with that site managing its own sign-in), enter its public front-end URL, optionally with a deployment subpath. An API credential does not sign the official workspace in automatically. Do not append /api/v1 or include user info, query parameters, or a fragment.',
+      adminLinkBaseHint: 'The grey text is only a default-address hint, not a saved value; leaving this blank is normal. Leave blank and the plugin reads the source on the host and shows a login-free, read-only page. Only enter a public front-end URL to open the official WeKnora workspace instead (with that site managing its own sign-in). An API credential does not sign the official workspace in automatically. Do not append /api/v1 or include user info, query parameters, or a fragment.',
+      adminLinkBasePlaceholder: 'Blank = login-free source page',
+      adminLinkModeReader: 'Current mode: login-free source page. Clicking a citation makes the plugin fetch the text on the host with its read-only retrieval key; your browser never needs a WeKnora sign-in.',
+      adminLinkModeOfficial: 'Current mode: open the official front-end URL entered above. Your browser must already be signed in to that WeKnora site; the retrieval API key does not sign your browser in.',
       adminLinkBaseEffective: 'Current citation link prefix: {url}',
       adminInvalidLinkBaseUrl: 'The citation link URL must be an http:// or https:// front-end address without user info, query, or fragment (at most 2048 characters).',
       adminKbLabel: 'Knowledge bases this configuration may search',
@@ -1757,6 +1763,8 @@ window.__ModuleLoader__.load({
 .dsh-weknora-binding-scope .dsh-weknora-admin-fieldset { margin-top: 4px; }
 .dsh-weknora-binding-scope-head > legend { font-size: 11.5px; }
 .dsh-weknora-effective-url { margin: 6px 0 0; color: var(--dsw-alias-label-secondary); font-size: 11px; line-height: 1.6; overflow-wrap: anywhere; }
+.dsh-weknora-link-mode { margin: 8px 0 0; padding: 8px 11px; border-radius: 8px; font-size: 12px; line-height: 1.6; background: var(--dsw-alias-fill-tsp-secondary); color: var(--dsw-alias-label-primary); border: 1px solid var(--dsw-alias-border-l2); }
+.dsh-weknora-link-mode-official { border-color: rgba(196, 138, 32, .35); }
 .dsh-weknora-savebar {
   position: sticky; bottom: 8px; z-index: 4; margin-top: 2px; padding: 12px 16px;
   border: 1px solid var(--dsw-alias-border-l1); border-radius: 10px;
@@ -2905,10 +2913,12 @@ window.__ModuleLoader__.load({
             h('label', { className: 'dsh-weknora-config-label', htmlFor: 'dsh-weknora-config-linkbase' }, t('adminLinkBaseLabel')),
             h('input', {
               id: 'dsh-weknora-config-linkbase', type: 'text', inputMode: 'url', className: 'dsh-weknora-config-input',
-              value: form.linkBaseUrl, disabled: locked, placeholder: settings.effectiveLinkBaseUrl || 'http://127.0.0.1:62080',
+              value: form.linkBaseUrl, disabled: locked, placeholder: t('adminLinkBasePlaceholder'),
               spellCheck: false, autoComplete: 'off',
               onChange: (event) => update({ linkBaseUrl: event?.target?.value ?? '' }),
             }),
+            h('p', { className: String(form.linkBaseUrl || '').trim() ? 'dsh-weknora-link-mode dsh-weknora-link-mode-official' : 'dsh-weknora-link-mode' },
+              t(String(form.linkBaseUrl || '').trim() ? 'adminLinkModeOfficial' : 'adminLinkModeReader')),
             h('p', { className: 'dsh-weknora-config-hint' }, t('adminLinkBaseHint')),
             settings.effectiveLinkBaseUrl
               ? h('p', { className: 'dsh-weknora-effective-url' },

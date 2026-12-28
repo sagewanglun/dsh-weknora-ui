@@ -312,7 +312,7 @@ test('citation link settings are sanitized, validated and always sent explicitly
   assert.equal(CONFIG_SAVE_ERROR_KEYS.invalid_link_base_url, 'adminInvalidLinkBaseUrl')
   assert.equal(CONFIG_SAVE_ERROR_KEYS.link_base_url_credentials_forbidden, 'adminInvalidLinkBaseUrl')
   for (const dictionary of [ZH, EN]) {
-    for (const key of ['adminLinkBaseLabel', 'adminLinkBaseHint', 'adminLinkBaseEffective', 'adminInvalidLinkBaseUrl']) {
+    for (const key of ['adminLinkBaseLabel', 'adminLinkBaseHint', 'adminLinkBaseEffective', 'adminInvalidLinkBaseUrl', 'adminLinkBasePlaceholder', 'adminLinkModeReader', 'adminLinkModeOfficial']) {
       assert.equal(typeof dictionary[key] === 'string' && dictionary[key].length > 0, true, key)
     }
   }
