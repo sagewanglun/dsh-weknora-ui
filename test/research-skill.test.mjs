@@ -50,6 +50,9 @@ test('research skill is on-demand guidance that puts live workspace evidence fir
   assert.match(content, /不要.*自行拼接、改写或猜测网页地址/)
   assert.match(content, /不要发明 `weknora:\/\/` 等 URI scheme/)
   assert.match(content, /工具没有返回 `openUrl` 时.*退回可复制的纯文本引用/s)
+  assert.match(content, /用户要求查阅内部资料时认真检索/)
+  assert.match(content, /阅读后按证据缺口决定是否补读/)
+  assert.doesNotMatch(content, /weknora_disabled_for_turn|本轮必查|下一轮|遇到你未指定必查/)
 })
 
 test('research skill turns returned facets and scope errors into optional recovery moves', () => {

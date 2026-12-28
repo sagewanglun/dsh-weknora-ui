@@ -45,9 +45,9 @@ export function resolveKnowledgeScope(scope, { sessionId, sessionIds, cwd, globa
 /** Resolve the allowlist for the executing agent's session. Missing metadata falls back to global. */
 export function resolveToolScope(runtime, agentId) {
   const globalIds = Array.isArray(runtime?.config?.knowledgeBaseIds) ? runtime.config.knowledgeBaseIds : []
-  // Subagents run under a fresh session id. Their explicit parent chain carries
-  // a one-turn policy and a session-specific binding that must not be dropped
-  // merely because the child has another id or working directory.
+  // Subagents run under a fresh session id. Walk the explicit parent chain so
+  // a session-level binding still applies when the child has another id or
+  // working directory. Resolution remains on-demand and adds no prompt text.
   const lineage = []
   const seen = new Set()
   let current = agentId
@@ -63,9 +63,7 @@ export function resolveToolScope(runtime, agentId) {
     sessionId: agentId, sessionIds: lineage.map((entry) => entry.id), cwd, globalIds,
   })
   // Never turn an empty intersection into the "all visible" default.
-  const turns = lineage.map((entry) => runtime?.turns?.active(entry.id)).filter(Boolean)
-  if (turns.some((turn) => turn.mode === 'off')) throw new Error('weknora_disabled_for_turn')
-  const limits = [runtime?.allowedKnowledgeBaseIds, ...turns.map((turn) => turn.knowledgeBaseIds)]
+  const limits = [runtime?.allowedKnowledgeBaseIds]
   for (const ids of limits) {
     if (!ids?.length) continue
     resolved.knowledgeBaseIds = resolved.knowledgeBaseIds.length
@@ -73,6 +71,5 @@ export function resolveToolScope(runtime, agentId) {
       : [...ids]
     if (!resolved.knowledgeBaseIds.length) throw new Error('no_knowledge_base_in_scope')
   }
-  if (turns.some((turn) => turn.knowledgeBaseIds?.length)) resolved.source = 'turn'
   return resolved
 }

@@ -4,8 +4,6 @@ import { createUnifiedTools } from '../unified-retrieval.js'
 import { createSourceReader } from '../source-reader.js'
 import { createManagementTools } from '../knowledge-management.js'
 import { createWorkspaceControlTools } from '../workspace-control.js'
-import { createTurnController } from '../conversation.js'
-import { resolveToolScope } from '../knowledge-context.js'
 import { normalizeRetrievalSettings } from '../retrieval-settings.js'
 
 const session = { id: 'current', header: { cwd: process.cwd() } }
@@ -163,117 +161,6 @@ test('local source link rechecks the issuing session, exact target and latest pr
   assert.equal(calls.length, 0)
 })
 
-function controller(runtime) {
-  const handlers = {}
-  runtime.turns = createTurnController({ on: (event, fn) => { handlers[event] = fn } }, runtime)
-  const submit = (input) => runtime.turns.handle({ operation: 'set', sessionId: session.id, ...input })
-  const step = async (turn, kind = 'user', signal = exec.signal) => {
-    const messages = [{ id: 'm', source: { kind }, content: [{ type: 'text', text: 'private chat draft' }] }]
-    return handlers['agent/pre-step']({ ...exec, turn, signal, messages }, async () => ({ kind: 'enter', messages }))
-  }
-  const event = (type, data = {}) => handlers['session/event'](session, { type, ...data })
-  const end = turn => event('turn/end', { turn })
-  return { submit, step, end, event }
-}
-
-test('browsing documents for the next turn ignores only the currently active turn policy', async (t) => {
-  const { runtime } = fixture()
-  t.mock.method(globalThis, 'fetch', async () => new Response(JSON.stringify({
-    success: true, data: [{ id: 'doc-next', knowledge_base_id: 'b', title: '下一轮参考', parse_status: 'completed' }], total: 1, page: 1, page_size: 30,
-  }), { status: 200, headers: { 'content-type': 'application/json' } }))
-  const { submit, step } = controller(runtime)
-  runtime.control = { enabled: true }
-  await submit({ mode: 'off' })
-  await step(1)
-  const [api] = createWorkspaceControlTools(runtime)
-  await assert.rejects(api.execute({ path: 'knowledge-bases' }, exec), /weknora_disabled_for_turn/)
-  const result = await runtime.turns.handle({ operation: 'documents', sessionId: session.id, knowledgeBaseId: 'b' })
-  assert.deepEqual(result, { ok: true, documents: [{ id: 'doc-next', title: '下一轮参考' }] })
-})
-
-test('outcomes stay with their turn and cancellation never records a failed lookup', async () => {
-  const { runtime } = fixture()
-  const { submit, step, end, event } = controller(runtime)
-  await submit({ mode: 'required', knowledgeBaseIds: ['a'], query: '发布' })
-  await step(1)
-  assert.equal((await submit({ operation: 'status' })).outcome, 'found')
-  await end(1)
-  assert.equal((await submit({ operation: 'status' })).outcome, 'found')
-  await event('turn/start', { turn: 2 })
-  assert.equal((await submit({ operation: 'status' })).outcome, null)
-
-  const abort = new AbortController()
-  let lookupStarted
-  const ready = new Promise(resolve => { lookupStarted = resolve })
-  runtime.client.search = () => new Promise((resolve, reject) => {
-    abort.signal.addEventListener('abort', () => reject(abort.signal.reason), { once: true })
-    lookupStarted()
-  })
-  await submit({ mode: 'required', knowledgeBaseIds: ['a'], query: '发布' })
-  const pending = step(3, 'user', abort.signal)
-  await ready
-  abort.abort(new Error('cancelled-by-user'))
-  await assert.rejects(pending, /cancelled-by-user/)
-  assert.equal((await submit({ operation: 'status' })).outcome, null)
-})
-
-test('off denies every plugin entry point for one user turn, then restores on-demand mode', async () => {
-  const { runtime, search, read, list, calls } = fixture()
-  const { submit, step, end } = controller(runtime)
-  runtime.control = { enabled: true }
-  await submit({ mode: 'off' })
-  await step(1, 'runtime-context')
-  assert.equal(runtime.turns.active(session.id), undefined)
-  await step(2)
-  const [create, docs, upload] = createManagementTools(runtime)
-  const [api] = createWorkspaceControlTools(runtime)
-  for (const [tool, args] of [[search, { query: 'x' }], [read, { knowledgeId: 'doc' }],
-    [list, {}], [create, { name: 'Team' }], [docs, { knowledgeBaseId: 'a' }],
-    [upload, { knowledgeBaseId: 'a', filePath: 'readme.md' }], [api, { path: 'knowledge-bases' }]]) {
-    await assert.rejects(tool.execute(args, exec), /weknora_disabled_for_turn/)
-  }
-  end()
-  assert.equal((await step(3)).messages.length, 1)
-  assert.equal(calls.length, 0)
-  assert.deepEqual(resolveToolScope(runtime, session.id).knowledgeBaseIds, ['a', 'b'])
-})
-
-test('required query runs exactly once, sends no draft and reports partial / failed lookup', async () => {
-  const { runtime, calls } = fixture()
-  const { submit, step, end } = controller(runtime)
-  await assert.rejects(submit({ mode: 'required', query: ' ' }))
-  await assert.rejects(submit({ mode: 'auto', knowledgeBaseIds: ['c'] }))
-  await submit({ mode: 'required', knowledgeBaseIds: ['a'], query: '发布' })
-  const first = await step(1)
-  assert.match(first.messages[1].content[0].text, /候选资料.*\n.*wk_read_document/)
-  assert.equal((await step(1)).messages.length, 1)
-  assert.doesNotMatch(JSON.stringify(calls), /private chat draft/)
-  assert.equal(calls.filter(row => row.query === '发布').length, 1)
-  assert.deepEqual(resolveToolScope(runtime, session.id).knowledgeBaseIds, ['a'])
-  end()
-  assert.equal((await step(2)).messages.length, 1)
-  runtime.wikiTransport = async () => { throw new Error('down') }
-  await submit({ mode: 'required', query: '发布' })
-  assert.match((await step(3)).messages[1].content[0].text, /部分结果/)
-  end()
-  runtime.client.search = async () => { throw new Error('private service error') }
-  await submit({ mode: 'required', query: '发布' })
-  assert.match((await step(4)).messages[1].content[0].text, /查阅失败/)
-  assert.equal((await submit({ operation: 'status' })).outcome, 'failed')
-})
-
-test('document selection only reads the chosen in-scope document and never performs search', async () => {
-  const { runtime, calls } = fixture()
-  const { submit, step, end } = controller(runtime)
-  await submit({ mode: 'required', knowledgeBaseIds: ['a'], knowledgeId: 'doc' })
-  assert.match((await step(1)).messages[1].content[0].text, /发布要求/)
-  assert.deepEqual(calls, ['meta', 'chunks'])
-  end()
-  await submit({ mode: 'required', knowledgeBaseIds: ['a'], knowledgeId: 'other' })
-  assert.match((await step(2)).messages[1].content[0].text, /查阅失败/)
-  assert.deepEqual(calls, ['meta', 'chunks', 'meta'])
-})
-
 test('scope checks and rejected, cancelled or missing approvals stop mutations before transport', async () => {
   const { runtime } = fixture()
   runtime.control = { enabled: true }
@@ -298,4 +185,25 @@ test('scope checks and rejected, cancelled or missing approvals stop mutations b
     assert.match(approvals[2].reason, /DELETE.*knowledge-bases\/a/)
   }
   assert.deepEqual(sent, [])
+})
+
+test('knowledge tools stay usable on demand after the removal of per-turn controls', async () => {
+  const { runtime, search, read, list, calls } = fixture()
+  runtime.control = { enabled: true }
+  runtime.turns = { active() { throw new Error('legacy per-turn policy must not be consulted') } }
+  runtime.config.knowledgeBaseIds = ['a']
+  runtime.scope = { sessions: [{ sessionId: session.id, knowledgeBaseIds: ['a'] }] }
+  const [create, docs, upload] = createManagementTools(runtime)
+  const [api] = createWorkspaceControlTools(runtime)
+  assert.equal(typeof search.execute, 'function')
+  assert.equal(typeof read.execute, 'function')
+  assert.equal(typeof list.execute, 'function')
+  assert.equal(typeof create.execute, 'function')
+  assert.equal(typeof docs.execute, 'function')
+  assert.equal(typeof upload.execute, 'function')
+  assert.equal(typeof api.execute, 'function')
+  assert.equal((await list.execute({}, exec)).count, 1)
+  assert.equal((await search.execute({ query: '发布' }, exec)).evidence.length, 1)
+  assert.equal(calls.includes('list'), true)
+  assert.equal(calls.some(row => row?.query === '发布'), true)
 })

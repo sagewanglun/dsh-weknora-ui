@@ -1,7 +1,7 @@
 /**
  * One read-only knowledge surface for both enterprise documents (RAG) and
  * compiled project Wiki pages. The model chooses when to search and what to
- * read. The conversation controller can also issue an explicit one-turn lookup.
+ * read. Retrieval is driven on demand by the agent; there is no per-turn UI.
  */
 import { readDocumentWindow } from './document-window.js'
 import { agentSession, baseProfile } from './knowledge-access.js'

@@ -16,34 +16,6 @@ window.__ModuleLoader__.load({
     const LOCALE_NS = 'dsh-weknora-ui'
 
     const ZH = {
-      turnTitle: "下一轮知识库",
-      turn_auto: "按需",
-      turn_required: "本轮必查",
-      turn_off: "本轮关闭",
-      turnHelp_auto: "由 Agent 按需查询。可临时收窄下一轮的知识范围。",
-      turnHelp_required: "发送下一条消息时，先查询下方关键词或读取指定文档。只发送所填关键词或所选资料标识，结果会进入会话。",
-      turnHelp_off: "下一轮禁止调用此插件的所有知识工具，已有对话记录保留。",
-      turnQuery: "输入要查的关键词，如「灰度发布例外」",
-      turnFilter: "按文档标题筛选（可选）",
-      turnInherit: "沿用当前范围",
-      turnSingle: "选择一个知识库后，也可直接指定文档。",
-      turnBrowse: "查找文档",
-      turnSelect: "选择一篇文档",
-      turnNoDocs: "未找到已解析的文档",
-      turnEmpty: "没有可选的知识库",
-      turnSave: "应用到下一轮",
-      turnCancel: "取消",
-      turnError: "未能同步，请重新打开确认",
-      turnResult_found: "已查到候选资料",
-      turnResult_empty: "未命中",
-      turnResult_partial: "部分来源失败",
-      turnResult_failed: "查阅失败",
-      turnResult_searching: "正在查阅…",
-      turnResult_off: "本次已关闭",
-      turnResult_scoped: "已应用临时范围",
-      turnSource_global: "全局默认",
-      turnSource_project: "项目绑定",
-      turnSource_session: "会话绑定",
       adminToolDocumentsDesc: "在允许范围内查找文档、查看解析状态",
       adminGrantUnknown: "远端写入权限未核实",
       adminGrantControl: "完全控制入口已开启",
@@ -109,7 +81,7 @@ window.__ModuleLoader__.load({
       configReloadHint: '保存会重新加载插件，已打开的 WeKnora 内嵌页面可能短暂断开。',
       adminTag: 'WeKnora 知识设置',
       adminStatusTitle: '按需企业知识检索',
-      adminStatusDesc: '默认按需查阅企业文档和 Wiki。在对话框上方可指定下一轮必查的资料，或临时关闭知识工具。',
+      adminStatusDesc: '默认按需查阅企业文档和 Wiki：模型在任务需要时自行调用检索与阅读工具，回复中附可核验的来源。可在下方设置全局知识范围，或为项目、会话指定绑定。',
       adminAgentTitle: '企业知识按需检索',
       adminAgentDesc: '团队规范可以直接查库。涉及代码变更时，请将规范与当前实现和测试对照。一次搜索同时覆盖文档 RAG 与 Wiki，再按命中类型读取原文或页面并标注来源、版本和时间。WeKnora 是共享企业知识源；项目经验与工作过程由 DSH 自身管理。',
       adminEnabled: '启用企业知识工具',
@@ -339,34 +311,6 @@ window.__ModuleLoader__.load({
     }
 
     const EN = {
-      turnTitle: "Next turn",
-      turn_auto: "Auto",
-      turn_required: "Look up",
-      turn_off: "Off",
-      turnHelp_auto: "The agent searches when needed. Optionally narrow the next turn.",
-      turnHelp_required: "Before answering your next message, look up these keywords or read the selected document. Only the query or document ID is sent. Results enter this chat.",
-      turnHelp_off: "Block all tools from this plugin for the next turn. Prior chat content remains available.",
-      turnQuery: "Enter keywords, e.g. rollout exceptions",
-      turnFilter: "Filter by title (optional)",
-      turnInherit: "Use current scope",
-      turnSingle: "Select one knowledge base to pick a document.",
-      turnBrowse: "Find documents",
-      turnSelect: "Choose a document",
-      turnNoDocs: "No processed documents found",
-      turnEmpty: "No available knowledge bases",
-      turnSave: "Apply to next turn",
-      turnCancel: "Cancel",
-      turnError: "Sync failed. Reopen to check.",
-      turnResult_found: "Sources found",
-      turnResult_empty: "No matches",
-      turnResult_partial: "Partial results",
-      turnResult_failed: "Lookup failed",
-      turnResult_searching: "Looking up…",
-      turnResult_off: "Disabled for one turn",
-      turnResult_scoped: "Temporary scope used",
-      turnSource_global: "Global default",
-      turnSource_project: "Project binding",
-      turnSource_session: "Session binding",
       adminToolDocumentsDesc: "Find documents and check parsing status in scope",
       adminGrantUnknown: "Remote write grants unverified",
       adminGrantControl: "Full control enabled",
@@ -432,7 +376,7 @@ window.__ModuleLoader__.load({
       configReloadHint: 'Saving reloads the plugin. An already open embedded WeKnora page may disconnect briefly.',
       adminTag: 'WeKnora knowledge settings',
       adminStatusTitle: 'On-demand enterprise knowledge',
-      adminStatusDesc: 'Search documents and Wiki on demand. Above the composer you can require a lookup or turn off knowledge tools for one turn.',
+      adminStatusDesc: 'Search enterprise documents and Wiki on demand. The model chooses when to call retrieval and reading tools and cites the sources it used. Set the global knowledge scope below, or bind specific bases to a project or session.',
       adminAgentTitle: 'Knowledge for coding and research agents',
       adminAgentDesc: 'Consult internal policies directly and compare them with live code for engineering tasks. When a task needs organizational knowledge, the model searches WeKnora on its own. One search covers document RAG and compiled Wiki; the follow-up read follows the hit type and reports source, version and update time. WeKnora is the shared enterprise source; the working process and project experience stay with DSH.',
       adminEnabled: 'Enable enterprise knowledge tools',
@@ -3085,243 +3029,6 @@ window.__ModuleLoader__.load({
     }
 
 
-    async function requestTurn(sessionId, operation, data = {}) {
-      const response = await fetch(CONFIG_PATH, {
-        method: 'POST', credentials: 'same-origin', cache: 'no-store',
-        headers: { 'content-type': 'application/json', 'x-dsh-weknora-ui-config': 'set' },
-        body: JSON.stringify({ ...data, action: 'turn', sessionId, operation }),
-      })
-      const result = await response.json()
-      if (!response.ok || !result.ok) throw new Error('turn_request_failed')
-      return result
-    }
-
-    function KnowledgeDock({ knowledgeSession, useDocumentPortal }) {
-      return h(TurnPicker, { key: knowledgeSession, sessionId: knowledgeSession, useDocumentPortal })
-    }
-
-    function TurnPicker({ sessionId, useDocumentPortal }) {
-      const [, forceLocale] = React.useReducer(n => n + 1, 0)
-      React.useEffect(() => subscribeLocale(() => forceLocale()), [])
-      const [state, setState] = React.useState(null)
-      const [draft, setDraft] = React.useState(null)
-      const [bases, setBases] = React.useState([])
-      const [docs, setDocs] = React.useState(null)
-      const [keyword, setKeyword] = React.useState('')
-      const [busy, setBusy] = React.useState(false)
-      const [error, setError] = React.useState(false)
-      const rootRef = React.useRef(null)
-      const triggerRef = React.useRef(null)
-      const panelRef = React.useRef(null)
-      const panelId = 'wk-turn-' + String(React.useId()).replace(/[^\w-]/g, '')
-      const anchorName = '--' + panelId
-        // Use DSH's root-provided document portal, just like the native composer
-        // controls. The portal is outside .wk-turn, so every panel rule below must
-        // be rooted at .wk-turn-panel rather than scoped to the trigger wrapper.
-        const Portal = typeof useDocumentPortal === 'function' ? useDocumentPortal() : null
-      const draftOpen = !!draft
-      React.useEffect(() => {
-        if (!draftOpen) return
-        // Focus the dialog itself first: its controls can still be loading.
-        // One Tab then lands on the first ready control inside the surface.
-        panelRef.current?.focus({ preventScroll: true })
-      }, [draftOpen])
-      React.useEffect(() => {
-        if (!draftOpen) return
-        const dismissOutside = event => {
-          if (busy) return
-          if (rootRef.current?.contains(event.target) || panelRef.current?.contains(event.target)) return
-          setDraft(null)
-        }
-        const dismissWithEscape = event => {
-          if (event.key !== 'Escape') return
-          event.preventDefault()
-          event.stopPropagation()
-          if (busy) return
-          setDraft(null)
-          triggerRef.current?.focus()
-        }
-        document.addEventListener('pointerdown', dismissOutside, true)
-        document.addEventListener('keydown', dismissWithEscape, true)
-        return () => {
-          document.removeEventListener('pointerdown', dismissOutside, true)
-          document.removeEventListener('keydown', dismissWithEscape, true)
-        }
-      }, [draftOpen, busy])
-      React.useEffect(() => {
-        if (!sessionId || draft || busy) return
-        let alive = true
-        let timer
-        let failures = 0
-        let seen = false
-        const refresh = async () => {
-          let next
-          try {
-            next = await requestTurn(sessionId, 'status')
-            if (!alive) return
-            failures = 0
-            seen = true
-            setState(next)
-            setError(false)
-          } catch {
-            if (!alive) return
-            failures += 1
-            if (seen) setError(true)
-            // The old host returns 503 here: retry briefly, then stay hidden.
-            // Once visible, keep retrying so a transient failure never makes
-            // the knowledge controls disappear for the rest of the session.
-            if (seen || failures <= 3) {
-              timer = setTimeout(refresh, Math.min(seen ? 8000 : 4000, 600 * (2 ** Math.min(failures - 1, 4))))
-            }
-            return
-          }
-          const busyTurn = next.pending.mode !== 'auto' || !!next.pending.knowledgeBaseIds.length || !!next.active
-          if (alive && busyTurn) timer = setTimeout(refresh, 1600)
-        }
-        refresh()
-        return () => { alive = false; clearTimeout(timer) }
-      }, [sessionId, draft, busy])
-      if (!state) return null
-      const run = async (fn) => {
-        setBusy(true)
-        setError(false)
-        try { await fn() } catch { setError(true) } finally { setBusy(false) }
-      }
-      const open = () => {
-        setDraft(state.pending)
-        setBases([])
-        setDocs(null)
-        setKeyword('')
-        run(async () => {
-          const result = await requestTurn(sessionId, 'choices')
-          setState(result)
-          setDraft(result.pending)
-          setBases(result.bases)
-        })
-      }
-      const save = () => run(async () => {
-        setState(await requestTurn(sessionId, 'set', draft))
-        setDraft(null)
-        triggerRef.current?.focus()
-      })
-      const lookup = () => run(async () => {
-        const result = await requestTurn(sessionId, 'documents', { knowledgeBaseId: draft.knowledgeBaseIds[0], keyword })
-        setDocs(result.documents)
-      })
-      const active = state.active || state.pending
-      const ids = active.knowledgeBaseIds.length ? active.knowledgeBaseIds : state.scope.knowledgeBaseIds
-      const names = ids.map(id => bases.find(b => b.id === id)?.name).filter(Boolean)
-      const label = names.length === ids.length && ids.length > 0 && ids.length <= 2 ? names.join('、')
-        : ids.length ? t('adminOverviewKbCount').replace('{n}', String(ids.length)) : t('adminOverviewAllKb')
-      const outcome = state.outcome && t('turnResult_' + state.outcome)
-      const selected = draft?.knowledgeBaseIds || []
-      const mode = draft?.mode
-      const canSave = mode !== 'required' || !!draft.query?.trim() || !!draft.knowledgeId
-      const accessibleLabel = [t('sidebar'), t('turn_' + active.mode), active.mode === 'off' ? '' : label].filter(Boolean).join(' · ')
-      const status = error ? t('turnError') : busy ? t('loading') : outcome || ''
-      const explicitScope = active.mode === 'required' || (active.mode === 'auto' && active.knowledgeBaseIds.length > 0)
-      const closeDraft = () => {
-        setDraft(null)
-        triggerRef.current?.focus()
-      }
-      const setSelection = (knowledgeBaseIds) => {
-        setDraft({ ...draft, knowledgeBaseIds, knowledgeId: undefined })
-        setDocs(null)
-        setKeyword('')
-      }
-      const button = (text, onClick, props = {}) => h('button', { type: 'button', disabled: busy, onClick, ...props }, text)
-      const single = selected.length === 1
-      const keepComposerShortcutsOut = event => {
-        if (draftOpen) event.stopPropagation()
-      }
-      const panel = draft ? h('section', {
-        ref: panelRef, id: panelId, className: 'wk-turn-panel', role: 'dialog', tabIndex: -1,
-        'aria-label': t('turnTitle'), style: { positionAnchor: anchorName },
-      },
-        h('div', { className: 'wk-turn-row' },
-          h('strong', null, t('turnTitle')), h('span', null, t('turnSource_' + state.scope.source))),
-        h('div', { className: 'wk-turn-modes' }, ['auto', 'required', 'off'].map(value =>
-          button(t('turn_' + value), () => setDraft({ ...draft, mode: value }), { key: value, 'aria-pressed': mode === value }))),
-        h('p', null, t('turnHelp_' + mode)),
-        mode !== 'off' ? h(React.Fragment, null,
-          h('div', { className: 'wk-turn-row' }, h('strong', null, t('adminTabScope')),
-            button(t('turnInherit'), () => setSelection([]), { 'aria-pressed': !selected.length })),
-          h('div', { className: 'wk-turn-list' },
-            bases.map(base => h('label', { key: base.id },
-              h('input', { type: 'checkbox', disabled: busy, checked: selected.includes(base.id),
-                onChange: event => setSelection(event.target.checked ? [...selected, base.id] : selected.filter(id => id !== base.id)) }),
-              h('span', null, base.name || base.id, h('small', null,
-                [base.gist || base.description, base.topics?.join(' · '), base.questions?.[0]].filter(Boolean).join(' / '))))),
-            !bases.length && !busy ? h('p', null, t('turnEmpty')) : null)) : null,
-        mode === 'required' ? h(React.Fragment, null,
-          h('input', { type: 'text', maxLength: 300, value: draft.query || '', disabled: busy,
-            placeholder: t('turnQuery'), 'aria-label': t('turnQuery'),
-            onChange: event => setDraft({ ...draft, query: event.target.value, knowledgeId: undefined }) }),
-          single ? h('div', { className: 'wk-turn-row' },
-            h('input', { type: 'text', value: keyword, maxLength: 128, placeholder: t('turnFilter'), 'aria-label': t('turnFilter'),
-              onChange: event => setKeyword(event.target.value), onKeyDown: event => {
-                if (event.key === 'Enter' && !busy) { event.preventDefault(); lookup() }
-              } }),
-            button(t('turnBrowse'), lookup)) : h('p', null, t('turnSingle')),
-          single && (docs || draft.knowledgeId) ? h('select', {
-            'aria-label': t('turnBrowse'), disabled: busy, value: draft.knowledgeId || '',
-            onChange: event => setDraft({ ...draft, query: '', knowledgeId: event.target.value || undefined }),
-          }, h('option', { value: '' }, docs?.length === 0 ? t('turnNoDocs') : t('turnSelect')),
-          draft.knowledgeId && !docs?.some(doc => doc.id === draft.knowledgeId)
-            ? h('option', { value: draft.knowledgeId }, draft.knowledgeId) : null,
-          docs?.map(doc => h('option', { key: doc.id, value: doc.id }, doc.title || doc.id))) : null) : null,
-        h('div', { className: 'wk-turn-row wk-end' }, button(t('turnCancel'), closeDraft),
-          button(t('turnSave'), save, { className: 'wk-primary', disabled: busy || !canSave }))) : null
-      return h(React.Fragment, null,
-        h('span', { ref: rootRef, className: 'wk-turn', style: { anchorName }, onKeyDown: keepComposerShortcutsOut },
-        h('style', null, TURN_STYLES),
-          h('button', {
-            ref: triggerRef, type: 'button', className: 'wk-turn-trigger',
-            'aria-haspopup': 'dialog', 'aria-expanded': draftOpen, 'aria-controls': draftOpen ? panelId : undefined,
-            'aria-label': accessibleLabel, 'aria-busy': busy || undefined,
-            title: accessibleLabel + ' · ' + t('turnSource_' + state.scope.source),
-            'data-on': explicitScope, 'data-mode': active.mode, 'data-error': error || undefined,
-            disabled: busy, onClick: () => draftOpen ? closeDraft() : open(),
-          }, h(BookGlyph, { size: 15, key: 'icon' }), h('span', { key: 'label', className: 'wk-turn-label' }, t('sidebar'))),
-          h('span', { role: 'status', 'aria-live': 'polite', 'aria-atomic': 'true',
-            className: 'wk-turn-status' + (error ? ' wk-err' : '') }, status)),
-        draft ? (Portal ? h(Portal, { onKeyDown: keepComposerShortcutsOut }, panel) : panel) : null)
-    }
-
-    const TURN_STYLES = `
-.wk-turn { position:relative; display:inline-flex; align-items:center; flex:none; color:var(--dsw-alias-label-tertiary,inherit); font-family:inherit; font-size:calc(var(--dsh-content-font-size-secondary,13px) - 1px); font-weight:400; line-height:calc(20px + var(--dsh-content-font-delta-secondary,0px)); white-space:nowrap; }
-.wk-turn .wk-turn-trigger { display:inline-flex; align-items:center; gap:5px; flex:none; padding:1px 8px; border:none; border-radius:var(--dsw-radius-sm,8px); background:transparent; color:inherit; font:inherit; cursor:pointer; white-space:nowrap; }
-.wk-turn .wk-turn-trigger svg { flex:none; }
-.wk-turn .wk-turn-trigger[aria-expanded=true] { background:var(--dsw-alias-interactive-bg-hover,rgba(128,128,128,.12)); color:var(--dsw-alias-label-secondary,inherit); }
-.wk-turn .wk-turn-trigger[data-on=true] { color:var(--dsw-alias-brand-primary,#0c887c); background:color-mix(in srgb,currentColor 11%,transparent); }
-.wk-turn .wk-turn-trigger[data-error=true] { color:#cb5537; }
-.wk-turn .wk-turn-trigger:focus-visible { outline:2px solid var(--dsw-alias-brand-primary,#0c887c); outline-offset:2px; }
-.wk-turn .wk-turn-trigger:disabled { opacity:.55; cursor:default; }
-@media (hover:hover) { .wk-turn .wk-turn-trigger:hover { background:var(--dsw-alias-interactive-bg-hover,rgba(128,128,128,.12)); color:var(--dsw-alias-label-secondary,inherit); } .wk-turn .wk-turn-trigger[data-on=true]:hover { color:var(--dsw-alias-brand-primary,#0c887c); } }
-.wk-turn .wk-turn-status { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
-.wk-turn-panel { position:fixed; z-index:1100; box-sizing:border-box; display:grid; gap:10px; width:min(360px,calc(100vw - 24px)); max-width:calc(100vw - 24px); max-height:calc(100dvh - 24px - max(12px,var(--dsh-frame-overlay-top,12px))); overflow-x:hidden; overflow-y:auto; overscroll-behavior:contain; padding:14px; border:0; border-radius:var(--dsw-radius-lg,14px); background:var(--dsw-specific-menu,Canvas); backdrop-filter:var(--dsw-menu-backdrop-filter); box-shadow:var(--dsw-elevation-prominent,0 12px 32px rgba(0,0,0,.22)); color:var(--dsw-alias-label-secondary,inherit); font-family:inherit; font-size:12px; font-weight:400; line-height:18px; text-align:left; white-space:normal; cursor:default; --dsh-scrollbar-thumb:var(--dsw-alias-scrollbar-bg-l2); --dsh-scrollbar-thumb-hover:var(--dsw-alias-scrollbar-hover-l2); position-area:top span-right; margin:max(12px,var(--dsh-frame-overlay-top,12px)) 12px 8px 0; align-self:end; justify-self:start; position-try-fallbacks:flip-block,flip-inline,--wk-turn-window; }
-.wk-turn-panel:focus { outline:none; }
-@position-try --wk-turn-window { position-area:top span-all; margin:max(12px,var(--dsh-frame-overlay-top,12px)) 12px 8px; align-self:safe end; justify-self:safe end; }
-.wk-turn-panel .wk-turn-row { display:flex; align-items:center; gap:8px; min-width:0; }
-.wk-turn-panel button,.wk-turn-panel input[type=text],.wk-turn-panel select { color:inherit; background:transparent; border:1px solid color-mix(in srgb,currentColor 14%,transparent); border-radius:var(--dsw-radius-md,8px); font:inherit; font-size:12px; line-height:18px; padding:5px 9px; }
-.wk-turn-panel button { cursor:pointer; display:inline-flex; align-items:center; justify-content:center; gap:5px; white-space:nowrap; }
-.wk-turn-panel button:hover,.wk-turn-panel button[aria-pressed=true] { background:color-mix(in srgb,#0d9488 14%,transparent); color:var(--dsw-alias-brand-primary,#0c887c); }
-.wk-turn-panel input[type=checkbox] { accent-color:#087c70; }
-.wk-turn-panel button:disabled { opacity:.55; cursor:default; }
-.wk-turn-panel .wk-turn-modes { display:flex; gap:5px; }
-.wk-turn-panel .wk-turn-modes button { flex:1; }
-.wk-turn-panel strong { color:var(--dsw-alias-label-primary,inherit); font-weight:600; }
-.wk-turn-panel small,.wk-turn-panel p { display:block; color:var(--dsw-alias-label-tertiary,inherit); font-size:11px; line-height:16px; margin:0; }
-.wk-turn-panel .wk-turn-list { max-height:132px; overflow:auto; }
-.wk-turn-panel label { display:flex; align-items:start; gap:6px; padding:5px 0; overflow-wrap:anywhere; cursor:pointer; }
-.wk-turn-panel input[type=text],.wk-turn-panel select { width:100%; min-width:0; box-sizing:border-box; }
-.wk-turn-panel input[type=text]::placeholder { color:var(--dsw-alias-label-tertiary,inherit); opacity:1; }
-.wk-turn-panel .wk-end { justify-content:flex-end; }
-.wk-turn-panel button.wk-primary { color:#fff; background:#087c70; border-color:#087c70; }
-.wk-turn-panel button.wk-primary:hover { background:#0b8b7e; color:#fff; }
-.wk-turn .wk-err { color:#cb5537; }
-`
-
     const api = {
       inject: ['slots', 'locale'],
       apply(ctx) {
@@ -3371,11 +3078,6 @@ window.__ModuleLoader__.load({
           name: 'main',
           key: PANEL_ID,
         }, WeknoraPanel))
-
-        ctx.slots.inject('conversation.input.left', () => ctx.slots.register({
-          name: 'conversation.input.left', id: 'weknora-turn', order: -100,
-          inject: sessionId => ({ knowledgeSession: sessionId }),
-        }, KnowledgeDock))
 
         // Inline settings on this bundle's plugin-manager detail page, next to
         // the enable switch and README rather than in a separate row drawer.

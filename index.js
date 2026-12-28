@@ -18,7 +18,6 @@ import {
   WeknoraClient,
   resolveConfig as resolveWeknoraConfig,
 } from '@wxg-prc-cpg/dsh-weknora'
-import { createTurnController } from './conversation.js'
 import { applyUnifiedTools } from './unified-retrieval.js'
 import { gatewayLinkBaseUrl } from './source-links.js'
 import { createSourceReader } from './source-reader.js'
@@ -243,7 +242,7 @@ export function createRetrievalRuntime(raw, gateway) {
     client: new WeknoraClient(config),
     config,
     timeoutMs: Math.min(config.requestTimeoutMs, 4000),
-    // Shared by tool calls and explicit one-turn requests.
+    // Shared by all on-demand knowledge tool calls in the session.
     maxReadChars: knowledge.maxReadChars,
     scope: knowledge.scope,
     allowedKnowledgeBaseIds: knowledge.allowedKnowledgeBaseIds,
@@ -577,7 +576,6 @@ export function apply(ctx, config) {
     ? (sessionId) => ctx.get('sessions')?.get?.(sessionId)
     : undefined
   if (retrievalRuntime.configured) {
-    if (typeof ctx.on === 'function') retrievalRuntime.turns = createTurnController(ctx, retrievalRuntime)
     retrievalRuntime.tools = applyUnifiedTools(ctx, retrievalRuntime)
     retrievalRuntime.requestApproval = (request) => ctx.get?.('approval')?.request?.(request)
     retrievalRuntime.tools.push(...applyManagementTools(ctx, retrievalRuntime))
@@ -663,14 +661,6 @@ export function apply(ctx, config) {
           if (!isRecord(payload)) {
             sendJson(res, 400, { ok: false, error: 'invalid_request' })
             return
-          }
-          if (req.method === 'POST' && payload.action === 'turn') {
-            if (!retrievalRuntime.turns) return sendJson(res, 503, { ok: false, error: 'turn_unavailable' })
-            try {
-              return sendJson(res, 200, await retrievalRuntime.turns.handle(payload))
-            } catch {
-              return sendJson(res, 409, { ok: false, error: 'turn_request_failed' })
-            }
           }
           const entry = configEditor?.entries?.().find((candidate) => candidate?.options?.id === PROFILE_ENTRY_ID)
           if (!configEditor || !entry) {

@@ -72,7 +72,7 @@ test('tool scope uses only the executing session working directory and safely fa
   assert.deepEqual(resolveKnowledgeScope({ sessions: [{ sessionId: 's', knowledgeBaseIds: ['x'] }] }, { sessionId: 's' }).knowledgeBaseIds, ['x'])
 })
 
-test('subagent sessions inherit a parent session binding and an active turn policy', () => {
+test('subagent sessions inherit a parent session binding but ignore legacy turn policies', () => {
   const parent = { header: { cwd: nested } }
   const child = { header: { cwd: nested, parentSession: 'parent' } }
   const grandchild = { header: { cwd: nested, parentSession: 'child' } }
@@ -80,27 +80,22 @@ test('subagent sessions inherit a parent session binding and an active turn poli
     projects: [{ path: project, knowledgeBaseIds: ['project-wide'] }],
     sessions: [{ sessionId: 'parent', knowledgeBaseIds: ['parent-private'] }],
   }
-  let active = 'off'
   const runtime = {
     config: { knowledgeBaseIds: ['global-a', 'global-b'] },
     allowedKnowledgeBaseIds: ['global-a', 'global-b', 'parent-private'],
     scope: scoped,
-    turns: { active: (id) => id === 'parent' ? { mode: active, knowledgeBaseIds: active === 'required' ? ['global-a'] : [] } : undefined },
+    turns: { active() { throw new Error('legacy per-turn policy must not be consulted') } },
     sessionLookup(id) {
       return { parent, child, grandchild }[id]
     },
   }
   for (const id of ['child', 'grandchild']) {
-    active = 'off'
-    assert.throws(() => resolveToolScope(runtime, id), /weknora_disabled_for_turn/)
-    active = 'required'
-    assert.throws(() => resolveToolScope(runtime, id), /no_knowledge_base_in_scope/)
-    active = 'auto'
     const inherited = resolveToolScope(runtime, id)
     assert.equal(inherited.source, 'session')
     assert.deepEqual(inherited.knowledgeBaseIds, ['parent-private'])
   }
-  active = 'auto'
+  runtime.allowedKnowledgeBaseIds = ['global-a']
+  assert.throws(() => resolveToolScope(runtime, 'child'), /no_knowledge_base_in_scope/)
 })
 
 test('the retired context injector and its registration hooks are not part of knowledge-context', async () => {
@@ -114,4 +109,9 @@ test('the retired context injector and its registration hooks are not part of kn
   assert.equal(index.includes('agent/pre-step'), false)
   assert.equal(index.includes('createContextMessage'), false)
   assert.equal(index.includes('applyWikiTools'), false)
+  assert.equal(source.includes('weknora_disabled_for_turn'), false)
+  assert.equal(source.includes('runtime?.turns'), false)
+  assert.equal(index.includes('createTurnController'), false)
+  assert.equal(index.includes("action === 'turn'"), false)
+  await assert.rejects(import('../conversation.js'), /ERR_MODULE_NOT_FOUND/)
 })

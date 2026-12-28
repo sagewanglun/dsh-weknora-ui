@@ -74,7 +74,7 @@ test('formats IPv6 literals and rejects unusable ports', () => {
   }
 })
 
-test('registers the panel, per-session knowledge toolbar control and settings', () => {
+test('registers the knowledge panel and settings without a composer toolbar control', () => {
   const { module } = loadClient()
   const injected = []
   const registrations = []
@@ -102,45 +102,32 @@ test('registers the panel, per-session knowledge toolbar control and settings', 
   assert.equal(injected.includes('sidebar.panellist'), true)
   assert.equal(injected.includes('main'), true)
   assert.equal(injected.includes('plugins.bundle.config'), true)
-  const toolbar = registrations.find(item => item.options.name === 'conversation.input.left')
-  assert.ok(toolbar, 'the per-session knowledge control belongs in the composer toolbar')
-  assert.equal(toolbar.options.id, 'weknora-turn')
-  assert.equal(toolbar.options.order, -100)
-  assert.equal(toolbar.options.inject('session-1').knowledgeSession, 'session-1')
-  assert.equal(typeof toolbar.component, 'function')
-  assert.deepEqual(injected, ['sidebar.panellist', 'main', 'conversation.input.left', 'plugins.bundle.config'])
-  assert.deepEqual(registrations.map((entry) => entry.options.name), ['sidebar.panellist', 'main', 'conversation.input.left', 'plugins.bundle.config'])
+  assert.equal(injected.includes('conversation.input.left'), false)
+  assert.equal(injected.includes('conversation.input.dock'), false)
+  assert.equal(registrations.some(item => item.options.id === 'weknora-turn'), false)
+  assert.deepEqual(injected, ['sidebar.panellist', 'main', 'plugins.bundle.config'])
+  assert.deepEqual(registrations.map((entry) => entry.options.name), ['sidebar.panellist', 'main', 'plugins.bundle.config'])
   const settings = registrations.find((entry) => entry.options.name === 'plugins.bundle.config')
   assert.ok(settings, 'the WeKnora bundle should contribute inline settings to its plugin-manager page')
   assert.equal(settings.options.key, 'dsh-weknora-ui')
   assert.equal(typeof settings.component, 'function')
 })
 
-test('keeps the toolbar control compact and portals its anchored panel', () => {
-  assert.equal(source.includes('conversation.input.dock'), false)
-  assert.equal(source.includes('wk-turn-chip'), false)
-  const triggerStart = source.indexOf("h('button', {\n            ref: triggerRef, type: 'button', className: 'wk-turn-trigger'")
-  const triggerEnd = source.indexOf("h('span', { role: 'status'", triggerStart)
-  assert.ok(triggerStart > 0 && triggerEnd > triggerStart)
-  const trigger = source.slice(triggerStart, triggerEnd)
-  assert.match(trigger, /'aria-haspopup': 'dialog'/)
-  assert.match(trigger, /'aria-expanded': draftOpen/)
-  assert.match(trigger, /'aria-label': accessibleLabel/)
-  assert.match(trigger, /h\(BookGlyph, \{ size: 15, key: 'icon' \}\), h\('span', \{ key: 'label', className: 'wk-turn-label' \}, t\('sidebar'\)\)/)
-  assert.doesNotMatch(trigger, /t\('turn_'\s*\+|adminOverview|label\)/, 'collapsed trigger shows only the localized name')
-  assert.match(source, /const Portal = typeof useDocumentPortal === 'function' \? useDocumentPortal\(\) : null/)
-  assert.match(source, /const panel = draft \? h\('section', \{\s*ref: panelRef, id: panelId, className: 'wk-turn-panel', role: 'dialog', tabIndex: -1,/)
-  assert.match(source, /h\(Portal, \{ onKeyDown: keepComposerShortcutsOut \}, panel\)/)
-  assert.equal(source.includes('.wk-turn .wk-turn-panel'), false, 'portaled panel styles must not depend on the trigger wrapper as an ancestor')
-  assert.equal(source.includes('.wk-turn .wk-turn-modes'), false)
-  assert.equal(source.includes('.wk-turn .wk-turn-list'), false)
-  assert.equal(source.includes('.wk-turn .wk-end'), false)
-  assert.match(source, /\.wk-turn-panel \{ position:fixed;/)
-  assert.match(source, /\.wk-turn-panel button\.wk-primary \{/)
-  assert.match(source, /position-area:top span-right;/)
-  assert.match(source, /position-try-fallbacks:flip-block,flip-inline,--wk-turn-window;/)
-  assert.match(source, /document\.addEventListener\('pointerdown', dismissOutside, true\)/)
-  assert.match(source, /document\.addEventListener\('keydown', dismissWithEscape, true\)/)
+test('ships no per-turn picker, request bridge or retired translations', () => {
+  const { module } = loadClient()
+  for (const token of [
+    'requestTurn', 'TurnPicker', 'KnowledgeDock', 'TURN_STYLES', 'useDocumentPortal',
+    'wk-turn-', 'turnTitle', 'turnHelp_', 'turnRequired', 'turnOff', 'turnSource_',
+  ]) {
+    assert.equal(source.includes(token), false, token)
+  }
+  for (const dictionary of [module.__test.ZH, module.__test.EN]) {
+    for (const key of Object.keys(dictionary).filter(key => /^turn(?:[A-Z_]|$)/.test(key))) {
+      assert.fail(key)
+    }
+    assert.match(dictionary.adminStatusDesc, /按需|on demand/)
+    assert.match(dictionary.adminStatusDesc, /项目|project/)
+  }
 })
 
 test('normalizes only sanitized retrieval states returned by the host', () => {

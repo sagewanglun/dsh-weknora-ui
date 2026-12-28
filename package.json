@@ -1,7 +1,7 @@
 {
   "name": "dsh-weknora-ui",
-  "version": "0.12.4",
-  "description": "Search and cite WeKnora documents and Wiki in DeepSeek Harness. Choose sources per project, session or turn. Knowledge-base management is on by default; every write requires one-time approval.",
+  "version": "0.13.0",
+  "description": "Search and cite WeKnora documents and Wiki on demand in DeepSeek Harness. Scope follows project and session bindings. Knowledge-base management is on by default; every write requires one-time approval.",
   "author": "sagewanglun",
   "license": "MIT",
   "publishConfig": {
@@ -30,7 +30,6 @@
     "client.js",
     "knowledge-context.js",
     "knowledge-access.js",
-    "conversation.js",
     "document-window.js",
     "knowledge-management.js",
     "workspace-control.js",
@@ -59,7 +58,7 @@
     "dsh": "^0.4.0-rc.1"
   },
   "scripts": {
-    "check": "node --check index.js && node --check knowledge-access.js && node --check conversation.js && node --check document-window.js && node --check client.js && node --check knowledge-context.js && node --check knowledge-management.js && node --check workspace-control.js && node --check unified-retrieval.js && node --check retrieval-evidence.js && node --check retrieval-query.js && node --check source-links.js && node --check source-reader.js && node --check wiki-tools.js && node --check research-skill.js && node --check provisioning.js && node --check retrieval-settings.js && node --check scripts/evaluate-live.mjs && node --check scripts/evaluate-agent.mjs",
+    "check": "node --check index.js && node --check knowledge-access.js && node --check document-window.js && node --check client.js && node --check knowledge-context.js && node --check knowledge-management.js && node --check workspace-control.js && node --check unified-retrieval.js && node --check retrieval-evidence.js && node --check retrieval-query.js && node --check source-links.js && node --check source-reader.js && node --check wiki-tools.js && node --check research-skill.js && node --check provisioning.js && node --check retrieval-settings.js && node --check scripts/evaluate-live.mjs && node --check scripts/evaluate-agent.mjs",
     "test": "node --test test/evaluate-agent.test.mjs test/agent-workflow.test.mjs test/client.test.mjs test/gateway.test.mjs test/knowledge-context.test.mjs test/knowledge-management.test.mjs test/wiki-tools.test.mjs test/research-skill.test.mjs test/settings.test.mjs test/retrieval-evidence.test.mjs test/retrieval-query.test.mjs test/source-links.test.mjs test/source-reader.test.mjs test/unified-retrieval.test.mjs test/provisioning.test.mjs test/workspace-control.test.mjs",
     "prepack": "pnpm run check && pnpm test",
     "eval:live": "node scripts/evaluate-live.mjs",
