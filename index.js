@@ -114,6 +114,15 @@ async function readJsonBody(req, limit = CONFIG_BODY_LIMIT) {
 
 const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value)
 
+/**
+ * A manually entered API key is never replaced implicitly. An owner can
+ * switch to a managed key only when the request explicitly confirms it.
+ */
+export function canReplaceManualCredential(raw, payload) {
+  const manual = isRecord(raw) && typeof raw.apiKey === 'string' && raw.apiKey !== '' && !isRecord(raw.managed)
+  return !manual || (isRecord(payload) && payload.replaceManual === true)
+}
+
 function unifiedToolNames(config) {
   return ['search', 'read_document', 'list_knowledge_bases'].map((suffix) => `${config.toolPrefix}_${suffix}`)
 }
@@ -691,10 +700,10 @@ export function apply(ctx, config) {
                 return
               }
               if (action === 'authorize') {
-                // Only an unconfigured installation or our own previously
-                // managed key may be provisioned. A manual credential is never
-                // overwritten, orphaned, or enumerated by this endpoint.
-                if (typeof raw.apiKey === 'string' && raw.apiKey && !isRecord(raw.managed)) {
+                // A manual credential is only replaced after the owner
+                // explicitly confirms the switch in the settings UI. It is
+                // never implicitly overwritten, orphaned, or enumerated.
+                if (!canReplaceManualCredential(raw, payload)) {
                   sendJson(res, 409, { ok: false, error: 'manual_credential_present' })
                   return
                 }

@@ -8,6 +8,7 @@ import {
   SettingsError,
   UNIFIED_TOOLS,
 } from '../retrieval-settings.js'
+import { canReplaceManualCredential } from '../index.js'
 
 const projectPath = process.platform === 'win32' ? 'C:\\work\\acme' : '/work/acme'
 const draft = (overrides = {}) => ({
@@ -25,6 +26,14 @@ const draft = (overrides = {}) => ({
     sessions: [{ sessionId: 'session-1', knowledgeBaseIds: ['kb-b'] }],
   },
   ...overrides,
+})
+
+test('manual credentials require an explicit owner switch to managed setup', () => {
+  assert.equal(canReplaceManualCredential({}, {}), true)
+  assert.equal(canReplaceManualCredential({ apiKey: 'manual-secret' }, {}), false)
+  assert.equal(canReplaceManualCredential({ apiKey: 'manual-secret' }, { replaceManual: 'true' }), false)
+  assert.equal(canReplaceManualCredential({ apiKey: 'manual-secret' }, { replaceManual: true }), true)
+  assert.equal(canReplaceManualCredential({ apiKey: 'managed-secret', managed: { name: 'key' } }, {}), true)
 })
 
 test('settings have one fixed read-only surface and preserve a manual key', () => {

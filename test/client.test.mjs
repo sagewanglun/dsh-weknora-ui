@@ -324,6 +324,45 @@ test('citation link settings are sanitized, validated and always sent explicitly
   assert.match(source, /retrieval\.linkBaseUrl = linkBaseUrl/)
 })
 
+test('legacy manual setup can explicitly switch to managed credentials without rewriting unchanged settings', () => {
+  const { module } = loadClient()
+  const {
+    normalizeAdminSnapshot, adminFormFromSettings, buildAdminRequestPayload, buildAdminSaveRequest, ZH, EN,
+  } = module.__test
+  const snapshot = normalizeAdminSnapshot({
+    ok: true,
+    upstreamUrl: 'http://127.0.0.1:80',
+    settings: { enabled: true, credentialSaved: true, managedCredential: false, maxResults: 8 },
+  })
+  const form = { ...adminFormFromSettings(snapshot.settings), upstream: snapshot.upstreamUrl }
+  assert.equal(buildAdminRequestPayload({ ...form, baseUrl: '' }).retrieval.baseUrl, '')
+  assert.equal(buildAdminRequestPayload({ ...form, baseUrl: 'http://127.0.0.1:8080' }).retrieval.baseUrl, 'http://127.0.0.1:8080')
+  assert.equal(buildAdminSaveRequest(form, snapshot, false), null)
+  assert.deepEqual(JSON.parse(JSON.stringify(buildAdminSaveRequest(
+    { ...form, upstream: 'http://127.0.0.1:8080' }, snapshot, false,
+  ))), { upstream: 'http://127.0.0.1:8080' })
+  const retrievalOnly = buildAdminSaveRequest({ ...form, maxResults: '12' }, snapshot, false)
+  assert.equal('upstream' in retrievalOnly, false)
+  assert.equal(retrievalOnly.retrieval.maxResults, 12)
+  const both = buildAdminSaveRequest(
+    { ...form, upstream: 'http://127.0.0.1:8080', maxResults: '12' }, snapshot, false,
+  )
+  assert.equal(both.upstream, 'http://127.0.0.1:8080')
+  assert.equal(both.retrieval.maxResults, 12)
+  assert.equal(both.retrieval.baseUrl, '')
+  assert.match(source, /buildAdminSaveRequest\(form, snapshot, managedCredential\)/)
+  assert.match(source, /const provisionForm = \{ \.\.\.form, baseUrl: '' \}/)
+  assert.match(source, /hasManualKey \? \{ replaceManual: true \} : \{\}/)
+  assert.match(source, /setManualSwitchOpen\(\(open\) => !open\)/)
+  for (const dictionary of [ZH, EN]) {
+    for (const key of ['adminSwitchToManaged', 'adminSwitchCancel', 'adminSwitchToManagedNote', 'adminSwitchDirtyHint']) {
+      assert.equal(typeof dictionary[key] === 'string' && dictionary[key].length > 0, true, key)
+    }
+  }
+  assert.match(ZH.adminSwitchToManagedNote, /不会被自动吊销/)
+  assert.match(EN.adminSwitchToManagedNote, /not revoked automatically/)
+})
+
 test('settings navigation exposes four accessible tabs and maps validation errors to their field group', () => {
   const { module } = loadClient()
   const { adminErrorTab, ZH, EN } = module.__test

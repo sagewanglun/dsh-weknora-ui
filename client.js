@@ -209,7 +209,11 @@ window.__ModuleLoader__.load({
       adminNeedDefaultEndpoint: '自动开通要求检索服务地址留空，沿用与管理端相同的默认 WeKnora 端点。',
       adminSessionExpired: 'WeKnora 登录已失效，请回到知识库重新登录。',
       adminNotOwner: '只有组织所有者可以开通托管密钥，你仍可填写手动 API Key。',
-      adminManualPresent: '已存在手动保存的 API Key，插件不会覆盖它。可修改该 Key 的设置并保存。',
+      adminManualPresent: '已存在手动保存的 API Key，插件不会自动覆盖它。可继续编辑并保存，也可以显式切换为登录自动配置。',
+      adminSwitchToManaged: '使用当前登录自动配置',
+      adminSwitchCancel: '继续使用手动 API Key',
+      adminSwitchToManagedNote: '切换后 DSH 会改用当前登录身份创建的托管密钥，不再使用现有手动密钥；原手动密钥不会被自动吊销。检索服务地址将沿用默认值。',
+      adminSwitchDirtyHint: '请先保存或撤销当前的未保存修改。',
       adminProvisionFailed: '自动开通失败，未保存托管密钥。请稍后重试或改用手动 API Key。',
       adminRevokeFailed: '吊销失败，已保存的托管凭证尚未清除。请确认登录状态后重试。',
       adminKeyMismatch: '远端密钥与托管记录不一致，未执行删除。请到 WeKnora 控制台核实。',
@@ -485,7 +489,11 @@ window.__ModuleLoader__.load({
       adminNeedDefaultEndpoint: 'Automatic provisioning requires a blank retrieval service URL so it uses the same default WeKnora endpoint as the admin API.',
       adminSessionExpired: 'Your WeKnora login has expired. Return to Knowledge and sign in again.',
       adminNotOwner: 'Only a workspace owner can provision a managed key. You can still enter a manual API key.',
-      adminManualPresent: 'A manually saved API key already exists and will not be overwritten. You can edit its retrieval settings and save.',
+      adminManualPresent: 'A manually saved API key already exists and will not be overwritten automatically. Keep editing it and save, or explicitly switch to login-based automatic setup.',
+      adminSwitchToManaged: 'Use login-based automatic setup',
+      adminSwitchCancel: 'Keep using the manual API key',
+      adminSwitchToManagedNote: 'Switching makes DSH use a managed key created from your current login identity instead of the manual key. The old manual key is not revoked automatically. The retrieval service URL returns to its default.',
+      adminSwitchDirtyHint: 'Save or discard your current unsaved changes first.',
       adminProvisionFailed: 'Automatic provisioning failed; no managed key was saved. Retry or use a manual API key.',
       adminRevokeFailed: 'Revocation failed and the saved managed credential has not been cleared. Confirm your login and retry.',
       adminKeyMismatch: 'The remote key does not match the managed record, so nothing was deleted. Verify it in the WeKnora console.',
@@ -1009,7 +1017,9 @@ window.__ModuleLoader__.load({
       }
       if (key !== '') retrieval.apiKey = key
       else if (!managed && form.clearCredential === true) retrieval.clearCredential = true
-      if (baseUrl !== '') retrieval.baseUrl = baseUrl
+      // Always send this field: an explicit empty string clears a legacy
+      // manual endpoint override instead of preserving it by omission.
+      retrieval.baseUrl = baseUrl
       // Always send this field: an explicit empty string restores the default
       // embedded workspace; omission would preserve the previous override.
       retrieval.linkBaseUrl = linkBaseUrl
@@ -1019,6 +1029,22 @@ window.__ModuleLoader__.load({
         return { upstream: id(form.upstream), retrieval }
       }
       return { retrieval }
+    }
+
+    /**
+     * Send only the settings groups that actually changed. This keeps a save
+     * from rewriting an unrelated endpoint or unrelated credential settings.
+     */
+    function buildAdminSaveRequest(form, snapshot, managedCredential) {
+      const savedForm = { ...adminFormFromSettings(snapshot?.settings), upstream: String(snapshot?.upstreamUrl || '') }
+      const current = String(form?.upstream || '').trim()
+      const savedUpstream = String(snapshot?.upstreamUrl || '')
+      const upstreamChanged = current !== savedUpstream
+      const retrievalChanged = adminFormSignature({ ...form, upstream: savedForm.upstream }, managedCredential)
+        !== adminFormSignature(savedForm, managedCredential)
+      if (!retrievalChanged && !upstreamChanged) return null
+      if (!retrievalChanged) return { upstream: current }
+      return buildAdminRequestPayload(form, { managedCredential, includeUpstream: upstreamChanged })
     }
 
     function adminErrorKey(code, fallback = 'configSaveFailed') {
@@ -2053,6 +2079,7 @@ window.__ModuleLoader__.load({
       const [confirmRevoke, setConfirmRevoke] = React.useState(false)
       const [activeTab, setActiveTab] = React.useState('connection')
       const [manualOpen, setManualOpen] = React.useState(false)
+      const [manualSwitchOpen, setManualSwitchOpen] = React.useState(false)
       const [kbFilter, setKbFilter] = React.useState('')
       const [controlOpen, setControlOpen] = React.useState(false)
 
@@ -2064,6 +2091,7 @@ window.__ModuleLoader__.load({
         setConfirmManaged(false)
         setConfirmRevoke(false)
         setManualOpen(false)
+        setManualSwitchOpen(false)
         setKbFilter('')
         setControlOpen(false)
         fetch(`${CONFIG_PATH}?settings=${Date.now()}_${attempt}`, {
@@ -2100,7 +2128,7 @@ window.__ModuleLoader__.load({
       const ownerReady = authenticatedWorkspace && workspace.canProvision === true
       const dirty = adminFormSignature(form, managedCredential) !== baseline
       const locked = busy !== null || !editable
-      const provisionReady = form.enabled === true && String(form.baseUrl || '').trim() === ''
+      const provisionReady = form.enabled === true
       const noticeRole = message?.tone === 'error' ? 'alert' : 'status'
       const visibleBases = snapshot?.provision?.knowledgeBases || []
       const knownIds = new Set(visibleBases.map((base) => base.id))
@@ -2111,7 +2139,7 @@ window.__ModuleLoader__.load({
         : retrievalInfo.tone === 'error' ? 'is-bad'
           : retrievalInfo.tone === 'disabled' ? 'is-muted' : 'is-warn'
       const manualForced = !ownerReady || hasManualKey
-      const showManual = manualOpen || manualForced
+      const showManual = (manualOpen || manualForced) && !manualSwitchOpen
       React.useEffect(() => {
         if (form.control === true || controlSyncNeeded) setControlOpen(true)
       }, [form.control, controlSyncNeeded])
@@ -2203,6 +2231,7 @@ window.__ModuleLoader__.load({
         setBaseline(adminFormSignature(initial, managedCredential))
         setConfirmManaged(false)
         setConfirmRevoke(false)
+        setManualSwitchOpen(false)
         setMessage(null)
       }
       function scheduleReload() {
@@ -2247,10 +2276,10 @@ window.__ModuleLoader__.load({
           const address = validateFrontendAddress(upstream)
           if (!address.ok) { showError(address.key); return }
         }
-        if (!dirty) { setMessage({ tone: 'info', key: 'configUnchanged' }); return }
+        const payload = buildAdminSaveRequest(form, snapshot, managedCredential)
+        if (!payload) { setMessage({ tone: 'info', key: 'configUnchanged' }); return }
         setBusy('save')
         setMessage(null)
-        const payload = buildAdminRequestPayload(form, { managedCredential, includeUpstream: true })
         const result = await sendConfig('PUT', payload)
         if (!result) { setBusy(null); errorMessage('', 'configSaveFailed'); return }
         if (result.response.ok && result.data?.ok === true) {
@@ -2268,20 +2297,26 @@ window.__ModuleLoader__.load({
 
       async function authorize() {
         if (locked || !confirmManaged) return
-        const checked = validateAdminForm(form, { managedCredential, forProvision: true })
+        const provisionForm = { ...form, baseUrl: '' }
+        const checked = validateAdminForm(provisionForm, { managedCredential: true, forProvision: true })
         if (!checked.ok) { showError(checked.key); return }
         if (!ownerReady) { setMessage({ tone: 'error', key: 'adminNeedOwner' }); return }
         setBusy('authorize')
         setMessage({ tone: 'info', key: 'adminManagedProgress' })
-        const payload = { action: 'authorize', retrieval: buildAdminRequestPayload(form, { managedCredential: true }).retrieval }
+        const payload = {
+          action: 'authorize',
+          retrieval: buildAdminRequestPayload(provisionForm, { managedCredential: true }).retrieval,
+          ...(hasManualKey ? { replaceManual: true } : {}),
+        }
         const result = await sendConfig('POST', payload)
         if (!result) { setBusy(null); errorMessage('', 'adminProvisionFailed'); return }
         if (result.response.ok && result.data?.ok === true) {
-          const savedForm = { ...form, apiKey: '', clearCredential: false }
+          const savedForm = { ...form, baseUrl: '', apiKey: '', clearCredential: false }
           setForm(savedForm)
           setBaseline(adminFormSignature(savedForm, managedCredential))
           setConfirmManaged(false)
           setConfirmRevoke(false)
+          setManualSwitchOpen(false)
           setBusy(null)
           setMessage({ tone: 'success', key: 'adminManageDone' })
           scheduleReload()
@@ -2330,6 +2365,7 @@ window.__ModuleLoader__.load({
           setBaseline(adminFormSignature(initial, next.settings.managedCredential))
           setConfirmManaged(false)
           setConfirmRevoke(false)
+          setManualSwitchOpen(false)
           const meta = retrievalMeta(next.retrieval.status)
           setBusy(null)
           setMessage({
@@ -2477,7 +2513,7 @@ window.__ModuleLoader__.load({
         h('h4', { className: 'dsh-weknora-panel-title' }, t(titleKey)),
         h('p', { className: 'dsh-weknora-panel-desc' }, t(descKey)))
 
-      const managedSection = ownerReady && !hasManualKey
+      const managedSection = ownerReady && (!hasManualKey || manualSwitchOpen)
         ? h('section', { className: 'dsh-weknora-subsection' },
             h('div', { className: 'dsh-weknora-subsection-title-row' },
               h('h4', { className: 'dsh-weknora-subsection-title' }, t('adminManagedTitle')),
@@ -2488,6 +2524,7 @@ window.__ModuleLoader__.load({
                   h('span', null, t('adminManagedWorkspace'), h('strong', null, settings.managed?.workspaceName || '—')))
               : null,
             h('p', { className: 'dsh-weknora-admin-desc' }, t('adminManagedDesc')),
+            hasManualKey ? h('p', { className: 'dsh-weknora-admin-note' }, t('adminSwitchToManagedNote')) : null,
             h('details', { className: 'dsh-weknora-managed-details' },
               h('summary', null, t('adminManagedDetails')),
               h('p', { className: 'dsh-weknora-admin-note' },
@@ -2495,8 +2532,6 @@ window.__ModuleLoader__.load({
               h('p', { className: 'dsh-weknora-admin-note' }, t('adminManagedKbHint')),
               managedCredential ? h('p', { className: 'dsh-weknora-admin-note' }, t('adminRotateHint')) : null),
             !form.enabled ? statusMessage('warning', 'adminNeedEnable') : null,
-            String(form.baseUrl || '').trim() !== ''
-              ? h('p', { className: 'dsh-weknora-admin-note' }, t('adminNeedDefaultEndpoint')) : null,
             h('div', { style: { marginTop: '12px' } },
               h('label', { className: 'dsh-weknora-admin-check' },
                 h('input', {
@@ -2598,7 +2633,20 @@ window.__ModuleLoader__.load({
                 identity,
                 !authenticatedWorkspace ? statusMessage('warning', 'adminNoWorkspace')
                   : !ownerReady && !hasManualKey ? statusMessage('warning', 'adminNeedOwner') : null,
-                hasManualKey ? statusMessage('warning', 'adminManualPresent') : null),
+                hasManualKey ? statusMessage('warning', 'adminManualPresent') : null,
+                hasManualKey && ownerReady
+                  ? h('div', { className: 'dsh-weknora-admin-actions', style: { marginTop: '10px' } },
+                      h('button', {
+                        type: 'button', className: 'dsh-weknora-config-save is-secondary is-small',
+                        'aria-expanded': manualSwitchOpen,
+                        disabled: locked || dirty,
+                        title: dirty ? t('adminSwitchDirtyHint') : undefined,
+                        onClick: () => {
+                          setManualSwitchOpen((open) => !open)
+                          setConfirmManaged(false)
+                        },
+                      }, t(manualSwitchOpen ? 'adminSwitchCancel' : 'adminSwitchToManaged')))
+                  : null),
               managedSection),
         manualPanel)
 
@@ -2991,7 +3039,7 @@ window.__ModuleLoader__.load({
       api.__test = {
         buildProxyUrl, normalizeRetrievalSnapshot, retrievalMeta,
         validateFrontendAddress, CONFIG_SAVE_ERROR_KEYS, ZH, EN,
-        normalizeAdminSnapshot, adminFormFromSettings, validateAdminForm, buildAdminRequestPayload, adminErrorKey,
+        normalizeAdminSnapshot, adminFormFromSettings, validateAdminForm, buildAdminRequestPayload, buildAdminSaveRequest, adminErrorKey,
         adminErrorTab, toggleKnowledgeBaseSelection,
       }
     }
