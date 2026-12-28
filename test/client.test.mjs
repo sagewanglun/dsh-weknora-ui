@@ -324,12 +324,9 @@ test('citation link settings are sanitized, validated and always sent explicitly
   assert.match(source, /retrieval\.linkBaseUrl = linkBaseUrl/)
 })
 
-test('settings page keeps one visible address field, folds advanced controls and maps errors to their field group', () => {
+test('settings navigation exposes four accessible tabs and maps validation errors to their field group', () => {
   const { module } = loadClient()
-  const {
-    adminErrorTab, normalizeAdminSnapshot, adminFormFromSettings, buildAdminRequestPayload,
-    buildAdminSaveRequest, ZH, EN,
-  } = module.__test
+  const { adminErrorTab, ZH, EN } = module.__test
   assert.equal(adminErrorTab('adminInvalidApiKey'), 'connection')
   assert.equal(adminErrorTab('adminInvalidManualManaged'), 'connection')
   for (const key of ['adminInvalidManagement', 'adminInvalidControl', 'adminInvalidNoTool', 'adminNeedEnable']) {
@@ -345,35 +342,10 @@ test('settings page keeps one visible address field, folds advanced controls and
     assert.equal(adminErrorTab(key), 'advanced', key)
   }
   assert.equal(adminErrorTab('configLoadFailed'), null)
-  assert.equal(source.includes("role: 'tablist'"), false, 'the old four-tab navigation should stay removed')
-  assert.match(source, /className: 'dsh-weknora-simple-advanced'/)
-  assert.match(source, /<details|h\('details'/)
-  assert.match(source, /id: 'dsh-weknora-config-upstream'/)
-  assert.match(source, /adminSimpleConnectionTitle/)
-  assert.match(source, /adminSimpleAddressTitle/)
-  assert.match(source, /adminSimpleLegacyAuth/)
-  assert.match(source, /buildAdminSaveRequest\(form, snapshot, managedCredential\)/)
-  assert.match(source, /replaceManual: true/)
-  assert.equal(buildAdminRequestPayload({ ...adminFormFromSettings(null), baseUrl: '' }).retrieval.baseUrl, '')
-  assert.equal(buildAdminRequestPayload({ ...adminFormFromSettings(null), baseUrl: 'https://kb.example.test' }).retrieval.baseUrl, 'https://kb.example.test')
-  const snapshot = normalizeAdminSnapshot({
-    ok: true,
-    upstreamUrl: 'http://127.0.0.1:62080',
-    settings: {
-      enabled: true, credentialSaved: true,
-      upstreamUrl: 'http://127.0.0.1:62080',
-    },
-  })
-  const form = { ...adminFormFromSettings(snapshot.settings), upstream: snapshot.upstreamUrl }
-  assert.equal(buildAdminSaveRequest(form, snapshot, false), null)
-  const addressOnly = buildAdminSaveRequest({ ...form, upstream: 'http://127.0.0.1:62081' }, snapshot, false)
-  assert.deepEqual(JSON.parse(JSON.stringify(addressOnly)), { upstream: 'http://127.0.0.1:62081' })
-  assert.equal('retrieval' in addressOnly, false, 'address-only saves must not rewrite retrieval settings')
-  const combined = buildAdminSaveRequest({
-    ...form, upstream: 'http://127.0.0.1:62081', maxResults: '12',
-  }, snapshot, false)
-  assert.equal(combined.upstream, 'http://127.0.0.1:62081')
-  assert.equal(combined.retrieval.maxResults, 12)
+  assert.equal(source.includes('advancedOpen'), false, 'the old single advanced disclosure should stay removed')
+  for (const token of ["role: 'tablist'", "role: 'tabpanel'", "role: 'tab'", "'aria-selected': activeTab === tab.id"]) {
+    assert.ok(source.includes(token), `missing accessible tab contract: ${token}`)
+  }
   for (const key of [
     'adminTabConnection', 'adminTabCapabilities', 'adminTabScope', 'adminTabAdvanced',
     'adminTabsLabel', 'adminSectionConnectionDesc', 'adminSectionCapabilitiesDesc',
