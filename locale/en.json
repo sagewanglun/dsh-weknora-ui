@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "WeKnora Knowledge",
-    "description": "On-demand enterprise knowledge for DSH coding and research agents: one search covers WeKnora documents (RAG) and built-in Wiki pages, followed by a typed read of the original passage or page. Citations retain source, version, status, update time, and freshness hints. Workspace or session bindings narrow which knowledge bases tools may query, but nothing searches automatically or injects directories, excerpts, or briefs into each turn; project-experience memory stays in DSH. Includes the embedded workspace and settings for endpoints, credentials, scope, and bindings. By default, an owner-confirmed managed key is read-only (retrieve); explicitly enabling knowledge-base management also allows creating knowledge bases, listing documents, and uploading workspace files (requires ingest and manage_kbs). Tool queries and explicitly specified files are sent to your configured service."
+    "description": "Search team documents and Wiki, check internal rules against code, and cite original sources. Select knowledge bases by project, session or turn. Require a lookup or disable tools for one turn. Knowledge-base management is on by default and can be turned off; every write still requires one-time approval. Queries and selected uploads go to your configured WeKnora service."
   }
 }

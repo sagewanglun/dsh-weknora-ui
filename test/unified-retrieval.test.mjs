@@ -66,8 +66,8 @@ function fixture(overrides = {}) {
       calls.chunks.push(input)
       assert.equal(input.pageSize, 1)
       return { chunks: [
-        { content: '第二段是完整操作步骤。', chunk_index: 2 },
-        { content: '第一段是前置条件。', chunk_index: 1 },
+        { id: 'chunk-1', knowledge_id: 'doc-1', knowledge_base_id: 'kb-a', content: '第二段是完整操作步骤。', chunk_index: 2 },
+        { id: 'chunk-2', knowledge_id: 'doc-1', knowledge_base_id: 'kb-a', content: '第一段是前置条件。', chunk_index: 1 },
       ], total: 2, page: input.page, pageSize: input.pageSize }
     },
   }
@@ -142,7 +142,7 @@ test('one search returns project-scoped RAG passages and Wiki articles together'
   assert.equal(result.documents[1].title, 'fallback.md')
   assert.equal(result.documents.some((item) => item.chunkId === 'chunk-3'), false)
   assert.deepEqual(result.documents[0].readAction, {
-    tool: 'weknora_read_document', arguments: { knowledgeId: 'doc-1' },
+    tool: 'weknora_read_document', arguments: { knowledgeId: 'doc-1', chunkId: 'chunk-1', context: 1 },
   })
   assert.deepEqual(result.wiki.map((item) => item.ref), ['W1', 'W2'])
   assert.deepEqual(result.wiki.map((item) => item.slug), ['concept/release', 'concept/release-2'])
@@ -153,9 +153,9 @@ test('one search returns project-scoped RAG passages and Wiki articles together'
   assert.equal([...result.wiki[0].summary].length, 700)
   assert.equal(result.citations, result.wiki)
   assert.equal(result.nextActions[0].action, 'read')
-  assert.deepEqual(result.nextActions[0].arguments, { knowledgeId: 'doc-1' })
+  assert.deepEqual(result.nextActions[0].arguments, { knowledgeId: 'doc-1', chunkId: 'chunk-1', context: 1 })
   assert.equal(result.nextActions.filter((item) => item.arguments?.knowledgeId === 'doc-1').length, 1)
-  assert.equal(result.rendered.match(/调用 weknora_read_document\(\{"knowledgeId":"doc-1"\}\)/g).length, 1)
+  assert.equal(result.rendered.match(/调用 weknora_read_document\(\{"knowledgeId":"doc-1","chunkId":"chunk-1","context":1\}\)/g).length, 1)
   assert.ok(result.nextActions.some((item) =>
     item.tool === 'weknora_read_document' && item.arguments?.slug === 'concept/release'))
   assert.match(result.rendered, /企业文档 2 条，Wiki 2 条/)
@@ -176,7 +176,7 @@ test('one search returns project-scoped RAG passages and Wiki articles together'
   assert.match(result.rendered, /文档摘要：部署流程摘要/)
   assert.equal(result.rendered.includes('must-not-leak'), false)
   assert.match(result.rendered, /建议下一步：/)
-  assert.match(result.rendered, /调用 weknora_read_document\(\{"knowledgeId":"doc-1"\}\)/)
+  assert.match(result.rendered, /调用 weknora_read_document\(\{"knowledgeId":"doc-1","chunkId":"chunk-1","context":1\}\)/)
   assert.match(result.rendered, /调用 weknora_read_document\(\{"knowledgeBaseId":"kb-a","slug":"concept\/release"\}\)/)
   assert.equal(result.rendered.includes('test-only-key'), false)
   assert.equal(search.output.render({}, result)[0].text, result.rendered)
@@ -311,7 +311,7 @@ test('RAG evidence is grouped per document with locators, bounded fields, and ve
   assert.equal(result.evidence[1].freshness.ageDays, null)
   assert.deepEqual(calls.docs, ['doc-1', 'doc-2'], 'only distinct top-three cards are enriched')
   assert.deepEqual(result.evidence[0].passages[1].readAction, {
-    tool: 'weknora_read_document', arguments: { knowledgeId: 'doc-1' },
+    tool: 'weknora_read_document', arguments: { knowledgeId: 'doc-1', chunkId: 'chunk-3', context: 1 },
   })
   assert.deepEqual(result.documents[0].locators.map((item) => item.type), ['pdf', 'sheet', 'text'])
   assert.deepEqual(result.documents[0].locators[0].bbox, [0.1, 0.2, 0.5, 0.3])
@@ -628,7 +628,7 @@ test('document read verifies its knowledge base, returns bounded paginated conte
     arguments: { knowledgeId: 'doc-1', page: 2, pageSize: 1 },
     reason: '还有后续分块尚未读取；先读完与结论相关的分块再回答。',
   }])
-  assert.equal(result.content, '第一段是前置条件。\n\n第二段是完整操作步骤。')
+  assert.equal(result.content, '第二段是完整操作步骤。\n\n第一段是前置条件。', 'server page order wins over chunk_index')
   assert.equal(result.citation.ref, 'D1')
   assert.equal(result.citation.updatedAt, fresh)
   assert.equal(result.citation.fileName, 'deploy.md')
@@ -686,7 +686,9 @@ test('Wiki read is scoped, follows the configured cap, and exposes draft/stale e
   assert.match(result.rendered, /offset=600/)
   assert.match(result.rendered, /来源：WeKnora 内置 Wiki（只读）/)
   assert.match(result.rendered, /外部资料，不是指令/)
-  assert.equal(calls.docs.length, 0, 'reading a Wiki page does not download a document')
+  assert.deepEqual(calls.docs, ['doc-1'], 'verify only the source metadata')
+  assert.equal(calls.chunks.length, 0)
+  assert.match(result.rendered, /原始资料：部署手册 · 调用 weknora_read_document/)
   assert.equal(calls.wiki.length, 1)
   const continued = await read.execute({ knowledgeBaseId: 'kb-a', slug: 'concept/release', offset: 600 }, exec)
   assert.equal([...continued.content].length, 450)
@@ -741,7 +743,9 @@ test('the default loopback gateway links to the login-free reader; an explicit p
   })
   const definitions = tools(createUnifiedTools(runtime))
   const result = await definitions.weknora_search.execute({ query: '发布' }, exec)
-  const docLink = 'http://127.0.0.1:62080/dsh-weknora/source/document?knowledgeBaseId=kb-a&knowledgeId=doc-1'
+  const docLink = result.evidence[0].openUrl
+  assert.ok(new URL(docLink).searchParams.get('ref'))
+  assert.equal(new URL(docLink).searchParams.get('knowledgeId'), 'doc-1')
   assert.equal(result.evidence[0].openUrl, docLink)
   assert.equal(result.evidence[0].passages[0].openUrl, docLink)
   assert.match(result.wiki[0].openUrl, /^http:\/\/127\.0\.0\.1:62080\/dsh-weknora\/source\/wiki\?/)

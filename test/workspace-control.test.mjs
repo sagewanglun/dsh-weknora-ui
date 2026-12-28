@@ -5,6 +5,7 @@ import {
   MAX_RESPONSE_BYTES,
   WORKSPACE_API_SUFFIX,
   WorkspaceControlError,
+  approvalParameterPreview,
   applyWorkspaceControlTools,
   createWorkspaceControlTools,
   normalizeWorkspaceBody,
@@ -28,6 +29,7 @@ function fixture(control = { enabled: true }) {
       baseUrl: origin, apiKey: 'host-only-secret', tenantId: 'tenant-7', toolPrefix: 'weknora', requestTimeoutMs: 5000,
     },
     control,
+    requestApproval: async () => 'allowed-once',
   }
   const fetchImpl = async (url, init = {}) => {
     calls.push({ url, init })
@@ -58,6 +60,21 @@ test('workspace control is absent by default and only the explicit enabled state
   assert.equal(JSON.stringify(definitions).includes('host-only-secret'), false)
   assert.equal(tool.output.render({}, { rendered: 'ok' })[0].text, 'ok')
   assert.equal(workspaceControlErrorCode(new Error('x')), 'unexpected')
+})
+
+test('approval preview exposes the exact redacted request parameters within a bound', () => {
+  const preview = approvalParameterPreview(
+    new URLSearchParams([['spaceId', 'team'], ['tag', 'a'], ['tag', 'b']]),
+    { name: '发布规范', token: 'do-not-show', nested: { api_key: 'also-hidden', title: 'ok' }, notes: 'x'.repeat(2000) },
+  )
+  assert.match(preview, /"spaceId":"team"/)
+  assert.match(preview, /"tag":\["a","b"\]/)
+  assert.match(preview, /"name":"发布规范"/)
+  assert.match(preview, /"token":"\[redacted\]"/)
+  assert.match(preview, /"api_key":"\[redacted\]"/)
+  assert.doesNotMatch(preview, /do-not-show|also-hidden/)
+  assert.ok(preview.length <= 1600)
+  assert.equal(approvalParameterPreview(new URLSearchParams(), undefined), '')
 })
 
 test('applyWorkspaceControlTools registers with a disposable host effect and tolerates registration failure', () => {
@@ -170,7 +187,7 @@ test('GET, POST, PATCH and DELETE use the same-origin base with tenant credentia
   assert.equal(JSON.stringify(get).includes('host-only-secret'), false)
 
   setHandler(async () => json({ success: true, data: { id: 'kb-2' } }))
-  const post = await tool.execute({ path: '/api/v1/knowledge-bases', method: 'post', body: { name: ' New KB ', type: 'document' } }, {})
+  const post = await tool.execute({ path: '/api/v1/knowledge-bases', method: 'post', body: { name: ' New KB ', type: 'document' } }, { agent: { id: 'agent-1' } })
   assert.equal(calls.at(-1).url.href, `${origin}/knowledge-bases`)
   assert.equal(calls.at(-1).init.method, 'POST')
   assert.equal(calls.at(-1).init.headers['Content-Type'], 'application/json')
@@ -178,9 +195,9 @@ test('GET, POST, PATCH and DELETE use the same-origin base with tenant credentia
   assert.equal(post.data.data.id, 'kb-2')
 
   setHandler(async () => json({ success: true }))
-  await tool.execute({ path: 'knowledge-bases/kb-2', method: 'patch', body: { description: 'changed' } }, {})
+  await tool.execute({ path: 'knowledge-bases/kb-2', method: 'patch', body: { description: 'changed' } }, { agent: { id: 'agent-1' } })
   assert.equal(calls.at(-1).init.method, 'PATCH')
-  await tool.execute({ path: 'knowledge-bases/kb-2', method: 'delete' }, {})
+  await tool.execute({ path: 'knowledge-bases/kb-2', method: 'delete' }, { agent: { id: 'agent-1' } })
   assert.equal(calls.at(-1).init.method, 'DELETE')
   assert.equal(calls.at(-1).init.body, undefined)
 })
@@ -278,7 +295,7 @@ test('timeouts, cancellation and unreachable network failures cannot leak intern
 test('204, text and binary responses are handled without exposing raw binary bytes', async () => {
   const { tool, setHandler } = fixture()
   setHandler(async () => new Response(null, { status: 204 }))
-  const empty = await tool.execute({ path: 'knowledge-bases/kb-1', method: 'delete' }, {})
+  const empty = await tool.execute({ path: 'knowledge-bases/kb-1', method: 'delete' }, { agent: { id: 'agent-1' } })
   assert.equal(empty.data, null)
   assert.match(empty.rendered, /HTTP 204/)
 

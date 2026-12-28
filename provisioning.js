@@ -4,9 +4,9 @@
  * The embedded WeKnora web application already authenticates with the user's
  * own login. The transparent gateway observes that Authorization header in
  * memory so this module can ask WeKnora who is signed in and, only after an
- * explicit action by that owner, mint a read-only API key for DSH by default. Knowledge
- * management is a separate opt-in grant; its key adds ingest/manage_kbs and
- * cannot carry a knowledge-base allowlist. A still higher, explicit full-control
+ * explicit action by that owner, mint a scoped API key for DSH. Knowledge
+ * management is requested by default and can be turned off; its grant adds
+ * ingest/manage_kbs and cannot carry a knowledge-base allowlist. A still higher, explicit full-control
  * grant can mint a full_access workspace key. Neither the login token nor the
  * minted key is returned to the browser settings UI.
  */

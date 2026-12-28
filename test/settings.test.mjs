@@ -51,7 +51,7 @@ test('settings have one fixed read-only surface and preserve a manual key', () =
   assert.equal('auto' in normalized, false)
   assert.equal('wiki' in normalized, false)
   assert.equal('context' in normalized, false)
-  assert.deepEqual(normalized.management, { enabled: false }, 'knowledge-base management is opt-in')
+  assert.deepEqual(normalized.management, { enabled: true }, 'knowledge-base management is enabled by default')
   assert.deepEqual(normalized.control, { enabled: false }, 'full workspace control is a separate opt-in')
   assert.equal('chatTimeoutMs' in normalized, true, 'transport-only values are retained for the official client')
   assert.equal('resourceUrls' in normalized, true)
@@ -87,7 +87,7 @@ test('old per-tool switches and automation fields are ignored and migrated, neve
   assert.equal(inherited.maxReadChars, 9000)
   assert.deepEqual(inherited.scope, old.scope)
   assert.deepEqual(inherited.tools, UNIFIED_TOOLS)
-  assert.deepEqual(inherited.management, { enabled: false })
+  assert.deepEqual(inherited.management, { enabled: true })
   assert.deepEqual(inherited.control, { enabled: false })
 })
 
@@ -190,13 +190,16 @@ test('citation link base is optional, inherits on omission, can be cleared, and 
   assert.equal(fallback.effectiveLinkBaseUrl, 'http://127.0.0.1:62080')
 })
 
-test('management is persisted as an explicit opt-in and the view reports managed-key permission drift', () => {
+test('management defaults on, respects an explicit opt-out, and the view reports managed-key permission drift', () => {
+  assert.deepEqual(normalizeRetrievalSettings(draft()).management, { enabled: true })
   const enabled = normalizeRetrievalSettings({ ...draft(), management: { enabled: true } })
   assert.deepEqual(enabled.management, { enabled: true })
   const inherited = normalizeRetrievalSettings({ enabled: true }, enabled)
   assert.deepEqual(inherited.management, { enabled: true })
   const disabled = normalizeRetrievalSettings({ enabled: true, management: { enabled: false } }, inherited)
   assert.deepEqual(disabled.management, { enabled: false })
+  const inheritedOff = normalizeRetrievalSettings({ enabled: true }, disabled)
+  assert.deepEqual(inheritedOff.management, { enabled: false }, 'an explicit opt-out survives later saves')
 
   const managed = {
     keyId: '77', installationId: '00000000-0000-0000-0000-000000000001',
@@ -223,7 +226,7 @@ test('management is persisted as an explicit opt-in and the view reports managed
 test('full control is persisted separately and reports managed full-access permission drift', () => {
   const enabled = normalizeRetrievalSettings({ ...draft(), control: { enabled: true } })
   assert.deepEqual(enabled.control, { enabled: true })
-  assert.deepEqual(enabled.management, { enabled: false })
+  assert.deepEqual(enabled.management, { enabled: true })
   const inherited = normalizeRetrievalSettings({ enabled: true }, enabled)
   assert.deepEqual(inherited.control, { enabled: true })
   const disabled = normalizeRetrievalSettings({ enabled: true, control: { enabled: false } }, inherited)
@@ -312,7 +315,7 @@ test('the browser view is allowlisted, bound to runtime values and omits credent
 })
 
 test('knowledge option migration validates scope and read cap', () => {
-  assert.deepEqual(resolveKnowledgeOptions({}), { scope: { projects: [], sessions: [] }, maxReadChars: 12000 })
+  assert.deepEqual(resolveKnowledgeOptions({}), { allowedKnowledgeBaseIds: [], scope: { projects: [], sessions: [] }, maxReadChars: 12000 })
   assert.equal(resolveKnowledgeOptions({ wiki: { maxReadChars: 5000 } }).maxReadChars, 5000)
   assert.equal(resolveKnowledgeOptions({ maxReadChars: 9000, wiki: { maxReadChars: 5000 } }).maxReadChars, 9000)
   assert.throws(() => resolveKnowledgeOptions({ scope: 'bad' }), { code: 'invalid_scope_bindings' })

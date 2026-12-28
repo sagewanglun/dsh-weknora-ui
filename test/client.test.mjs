@@ -74,7 +74,7 @@ test('formats IPv6 literals and rejects unusable ports', () => {
   }
 })
 
-test('registers the panel and its settings without a composer prompt shortcut', () => {
+test('registers the panel, per-session knowledge toolbar control and settings', () => {
   const { module } = loadClient()
   const injected = []
   const registrations = []
@@ -102,14 +102,45 @@ test('registers the panel and its settings without a composer prompt shortcut', 
   assert.equal(injected.includes('sidebar.panellist'), true)
   assert.equal(injected.includes('main'), true)
   assert.equal(injected.includes('plugins.bundle.config'), true)
-  // A prompt-template button looked like a retrieval action but never ran a
-  // query. Keep the composer untouched; tools are invoked by the agent.
-  assert.deepEqual(injected, ['sidebar.panellist', 'main', 'plugins.bundle.config'])
-  assert.deepEqual(registrations.map((entry) => entry.options.name), ['sidebar.panellist', 'main', 'plugins.bundle.config'])
+  const toolbar = registrations.find(item => item.options.name === 'conversation.input.left')
+  assert.ok(toolbar, 'the per-session knowledge control belongs in the composer toolbar')
+  assert.equal(toolbar.options.id, 'weknora-turn')
+  assert.equal(toolbar.options.order, -100)
+  assert.equal(toolbar.options.inject('session-1').knowledgeSession, 'session-1')
+  assert.equal(typeof toolbar.component, 'function')
+  assert.deepEqual(injected, ['sidebar.panellist', 'main', 'conversation.input.left', 'plugins.bundle.config'])
+  assert.deepEqual(registrations.map((entry) => entry.options.name), ['sidebar.panellist', 'main', 'conversation.input.left', 'plugins.bundle.config'])
   const settings = registrations.find((entry) => entry.options.name === 'plugins.bundle.config')
   assert.ok(settings, 'the WeKnora bundle should contribute inline settings to its plugin-manager page')
-    assert.equal(settings.options.key, 'dsh-weknora-ui')
+  assert.equal(settings.options.key, 'dsh-weknora-ui')
   assert.equal(typeof settings.component, 'function')
+})
+
+test('keeps the toolbar control compact and portals its anchored panel', () => {
+  assert.equal(source.includes('conversation.input.dock'), false)
+  assert.equal(source.includes('wk-turn-chip'), false)
+  const triggerStart = source.indexOf("h('button', {\n            ref: triggerRef, type: 'button', className: 'wk-turn-trigger'")
+  const triggerEnd = source.indexOf("h('span', { role: 'status'", triggerStart)
+  assert.ok(triggerStart > 0 && triggerEnd > triggerStart)
+  const trigger = source.slice(triggerStart, triggerEnd)
+  assert.match(trigger, /'aria-haspopup': 'dialog'/)
+  assert.match(trigger, /'aria-expanded': draftOpen/)
+  assert.match(trigger, /'aria-label': accessibleLabel/)
+  assert.match(trigger, /h\(BookGlyph, \{ size: 15, key: 'icon' \}\), h\('span', \{ key: 'label', className: 'wk-turn-label' \}, t\('sidebar'\)\)/)
+  assert.doesNotMatch(trigger, /t\('turn_'\s*\+|adminOverview|label\)/, 'collapsed trigger shows only the localized name')
+  assert.match(source, /const Portal = typeof useDocumentPortal === 'function' \? useDocumentPortal\(\) : null/)
+  assert.match(source, /const panel = draft \? h\('section', \{\s*ref: panelRef, id: panelId, className: 'wk-turn-panel', role: 'dialog', tabIndex: -1,/)
+  assert.match(source, /h\(Portal, \{ onKeyDown: keepComposerShortcutsOut \}, panel\)/)
+  assert.equal(source.includes('.wk-turn .wk-turn-panel'), false, 'portaled panel styles must not depend on the trigger wrapper as an ancestor')
+  assert.equal(source.includes('.wk-turn .wk-turn-modes'), false)
+  assert.equal(source.includes('.wk-turn .wk-turn-list'), false)
+  assert.equal(source.includes('.wk-turn .wk-end'), false)
+  assert.match(source, /\.wk-turn-panel \{ position:fixed;/)
+  assert.match(source, /\.wk-turn-panel button\.wk-primary \{/)
+  assert.match(source, /position-area:top span-right;/)
+  assert.match(source, /position-try-fallbacks:flip-block,flip-inline,--wk-turn-window;/)
+  assert.match(source, /document\.addEventListener\('pointerdown', dismissOutside, true\)/)
+  assert.match(source, /document\.addEventListener\('keydown', dismissWithEscape, true\)/)
 })
 
 test('normalizes only sanitized retrieval states returned by the host', () => {
@@ -171,7 +202,6 @@ test('does not ship the retired prompt-insertion helper or its translations', ()
     assert.match(dictionary.adminAutoLabel, /按需检索|On demand|On-demand/)
     assert.match(dictionary.adminContextHint, /不会自动发起检索|Nothing searches automatically/)
   }
-  assert.equal(source.includes('conversation.input.left'), false)
   assert.equal(source.includes('captureInsertion'), false)
   assert.equal(source.includes('insertText'), false)
   assert.equal(source.includes('问知识库'), false)
@@ -214,7 +244,7 @@ test('the inline settings form validates frontend addresses before sending them'
   }
 })
 
-test('admin settings keep knowledge management opt-in, allowlisted and explicit in save payloads', () => {
+test('admin settings default knowledge management on, preserve opt-out, and send it explicitly in save payloads', () => {
   const { module } = loadClient()
   const {
     normalizeAdminSnapshot, adminFormFromSettings, validateAdminForm,
@@ -247,8 +277,9 @@ test('admin settings keep knowledge management opt-in, allowlisted and explicit 
 
   const form = adminFormFromSettings(snapshot.settings)
   assert.equal(form.management, true)
-  assert.equal(adminFormFromSettings({ enabled: true }).management, false)
-  assert.equal(adminFormFromSettings({ enabled: true, management: { enabled: 'yes' } }).management, false)
+  assert.equal(adminFormFromSettings({ enabled: true }).management, true)
+  assert.equal(adminFormFromSettings({ enabled: true, management: { enabled: false } }).management, false)
+  assert.equal(adminFormFromSettings({ enabled: true, management: { enabled: 'yes' } }).management, true)
   assert.equal(validateAdminForm(form).ok, true)
   assert.deepEqual(JSON.parse(JSON.stringify(validateAdminForm({ ...form, management: 'yes' }))), { ok: false, key: 'adminInvalidManagement' })
   assert.equal(validateAdminForm({ ...form, management: undefined }).key, 'adminInvalidManagement')
@@ -264,8 +295,8 @@ test('admin settings keep knowledge management opt-in, allowlisted and explicit 
       'adminToolsManagementHint', 'adminConfirmManagement', 'adminInvalidManagement',
     ]) assert.equal(typeof dictionary[key] === 'string' && dictionary[key].length > 0, true, key)
   }
-  assert.match(ZH.adminManagementLabel, /默认关闭/)
-  assert.match(EN.adminManagementLabel, /off by default/)
+  assert.match(ZH.adminManagementLabel, /默认开启/)
+  assert.match(EN.adminManagementLabel, /on by default/)
   assert.match(ZH.adminConfirmManagement, /ingest/)
   assert.match(ZH.adminConfirmManagement, /manage_kbs/)
   assert.match(EN.adminConfirmManagement, /ingest/)

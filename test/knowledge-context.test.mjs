@@ -72,6 +72,37 @@ test('tool scope uses only the executing session working directory and safely fa
   assert.deepEqual(resolveKnowledgeScope({ sessions: [{ sessionId: 's', knowledgeBaseIds: ['x'] }] }, { sessionId: 's' }).knowledgeBaseIds, ['x'])
 })
 
+test('subagent sessions inherit a parent session binding and an active turn policy', () => {
+  const parent = { header: { cwd: nested } }
+  const child = { header: { cwd: nested, parentSession: 'parent' } }
+  const grandchild = { header: { cwd: nested, parentSession: 'child' } }
+  const scoped = {
+    projects: [{ path: project, knowledgeBaseIds: ['project-wide'] }],
+    sessions: [{ sessionId: 'parent', knowledgeBaseIds: ['parent-private'] }],
+  }
+  let active = 'off'
+  const runtime = {
+    config: { knowledgeBaseIds: ['global-a', 'global-b'] },
+    allowedKnowledgeBaseIds: ['global-a', 'global-b', 'parent-private'],
+    scope: scoped,
+    turns: { active: (id) => id === 'parent' ? { mode: active, knowledgeBaseIds: active === 'required' ? ['global-a'] : [] } : undefined },
+    sessionLookup(id) {
+      return { parent, child, grandchild }[id]
+    },
+  }
+  for (const id of ['child', 'grandchild']) {
+    active = 'off'
+    assert.throws(() => resolveToolScope(runtime, id), /weknora_disabled_for_turn/)
+    active = 'required'
+    assert.throws(() => resolveToolScope(runtime, id), /no_knowledge_base_in_scope/)
+    active = 'auto'
+    const inherited = resolveToolScope(runtime, id)
+    assert.equal(inherited.source, 'session')
+    assert.deepEqual(inherited.knowledgeBaseIds, ['parent-private'])
+  }
+  active = 'auto'
+})
+
 test('the retired context injector and its registration hooks are not part of knowledge-context', async () => {
   const module = await import('../knowledge-context.js')
   assert.deepEqual(Object.keys(module).sort(), ['projectContains', 'resolveKnowledgeScope', 'resolveToolScope'])

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import http from 'node:http'
 import test from 'node:test'
 import { createGateway, resolveConfig } from '../index.js'
-import { documentReaderUrl, wikiReaderUrl } from '../source-links.js'
+import { bindReaderUrl, documentReaderUrl, wikiReaderUrl } from '../source-links.js'
 import { createSourceReader } from '../source-reader.js'
 
 const BASE = 'http://127.0.0.1:62080'
@@ -11,6 +11,7 @@ function fakeRuntime() {
   const calls = { documents: [], chunks: [], wikis: [], bases: 0 }
   const runtime = {
     configured: true,
+    sessionLookup: id => id === 'a' ? { header: { cwd: process.cwd() } } : undefined,
     config: {
       knowledgeBaseIds: ['kb-a'],
       maxChunkChars: 1200,
@@ -95,7 +96,8 @@ async function invoke(url, runtime, method = 'GET') {
     setHeader(key, value) { headers[key.toLowerCase()] = value },
     end(data) { if (data !== undefined) body += Buffer.isBuffer(data) ? data.toString('utf8') : String(data) },
   }
-  const handled = await createSourceReader(runtime)({ url, method, headers: {} }, res)
+  const signed = runtime.configured && url.startsWith(BASE) ? bindReaderUrl(runtime, 'a', url) : url
+  const handled = await createSourceReader(runtime)({ url: signed, method, headers: {} }, res)
   return { handled, status, headers, body }
 }
 
@@ -222,7 +224,7 @@ test('gateway routes the reader locally and still proxies every other path to We
   t.after(() => gateway.close())
   const base = `http://${local.host}:${local.port}`
 
-  const reader = await fetch(documentReaderUrl(base, 'kb-a', 'doc-1'))
+  const reader = await fetch(bindReaderUrl(runtime, 'a', documentReaderUrl(base, 'kb-a', 'doc-1')))
   assert.equal(reader.status, 200)
   assert.match(await reader.text(), /10-代码规范\.md/)
   assert.deepEqual(hits, [])

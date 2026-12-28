@@ -4,8 +4,9 @@
  * WeKnora owns shared enterprise knowledge (documents and compiled Wiki).
  * Project/session bindings in this file only narrow which knowledge bases a
  * tool call may use; they are not project-experience memory and never cause
- * prompt injection. Read-only retrieval is always available; three additional
- * knowledge-management operations are opt-in through `management.enabled`.
+ * prompt injection. Read-only retrieval is always available; two additional
+ * knowledge-management operations are enabled by default through
+ * `management.enabled`; an explicit `false` opts out.
  * Explicit owner-authorized full control is a separate, higher-risk opt-in
  * through `control.enabled`; it requires a managed key with full_access.
  * Old per-tool switches and automatic-retrieval settings are deliberately not
@@ -30,7 +31,7 @@ export const UNIFIED_TOOLS = Object.freeze({
   ask: false,
 })
 
-/** Managed-key capabilities needed for all three opt-in management tools. */
+/** Managed-key capabilities needed for management tools. */
 export const MANAGEMENT_CAPABILITIES = Object.freeze(['retrieve', 'ingest', 'manage_kbs'])
 const KNOWN_CAPABILITIES = Object.freeze(['retrieve', 'ingest', 'manage_kbs'])
 
@@ -153,6 +154,7 @@ export function resolveKnowledgeOptions(raw) {
   const legacyWiki = record(raw.wiki) ? raw.wiki : undefined
   return {
     scope: normalizedScope(scopeSource),
+    allowedKnowledgeBaseIds: knowledgeIds(raw.allowedKnowledgeBaseIds ?? [], 'invalid_scope'),
     maxReadChars: oneOf(raw.maxReadChars ?? legacyWiki?.maxReadChars, 12000, [500, 30000], 'invalid_max_read_chars'),
   }
 }
@@ -197,7 +199,7 @@ export function normalizeRetrievalSettings(input, existing = {}) {
   const agentId = typeof existing.agentId === 'string' && existing.agentId ? existing.agentId.slice(0, 128) : undefined
   const tenantInput = input.tenantId === undefined ? existing.tenantId : input.tenantId
   const tenantId = optional(tenantInput, 128, 'invalid_tenant_id')
-  let management = existing.management?.enabled === true
+  let management = existing.management?.enabled !== false
   if (input.management !== undefined) {
     if (!record(input.management)
       || (input.management.enabled !== undefined && typeof input.management.enabled !== 'boolean')) {
@@ -236,6 +238,9 @@ export function normalizeRetrievalSettings(input, existing = {}) {
     ...(linkBaseUrl ? { linkBaseUrl } : {}),
     tools: { ...UNIFIED_TOOLS },
     knowledgeBaseIds,
+    // Deployment policy is never taken from the browser draft.
+    ...(existing.allowedKnowledgeBaseIds !== undefined
+      ? { allowedKnowledgeBaseIds: knowledgeIds(existing.allowedKnowledgeBaseIds, 'invalid_scope') } : {}),
     maxResults,
     maxChunkChars,
     maxReadChars: options.maxReadChars,
@@ -269,12 +274,13 @@ export function retrievalSettingsView(raw, runtime, gatewayOrigin) {
     : []
   const managedHasManagement = MANAGEMENT_CAPABILITIES.every((capability) => managedCapabilities.includes(capability))
   const managedFullAccess = managed && source.managed.fullAccess === true
-  const managementRequested = source.management?.enabled === true
+  const managementRequested = source.management?.enabled !== false
   const controlRequested = source.control?.enabled === true
   const projectRows = Array.isArray(runtime?.scope?.projects) ? runtime.scope.projects : Array.isArray(sourceScope.projects) ? sourceScope.projects : []
   const sessionRows = Array.isArray(runtime?.scope?.sessions) ? runtime.scope.sessions : Array.isArray(sourceScope.sessions) ? sourceScope.sessions : []
   return {
     enabled: source.enabled === true,
+    allowedKnowledgeBaseIds: runtime?.allowedKnowledgeBaseIds ?? [],
     baseUrl: typeof source.baseUrl === 'string' ? source.baseUrl : '',
     linkBaseUrl: cfg?.linkBaseUrl || (typeof source.linkBaseUrl === 'string' ? source.linkBaseUrl : ''),
     credentialSaved: typeof source.apiKey === 'string' && source.apiKey.length > 0,

@@ -258,7 +258,7 @@ export function createWikiTools(runtime) {
       const hits = []
       for (const page of pages) {
         if (citations.length >= limit || !isRecord(page)) break
-        const kb = text(page.knowledge_base_id) || ids[0]
+        const kb = text(page.knowledge_base_id) || (ids.length === 1 ? ids[0] : '')
         if (!ids.includes(kb) || !text(page.slug)) continue
         const citation = pageCitation(page, { knowledgeBaseId: kb, ref: `W${citations.length + 1}`, now })
         citations.push(citation)

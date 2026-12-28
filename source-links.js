@@ -7,6 +7,45 @@
  * gateway is the sole origin, and IDs are encoded as opaque path/query values.
  */
 
+import { randomUUID } from 'node:crypto'
+
+const grants = new WeakMap()
+
+// A link names one source in one live session. Neither a raw session id nor
+// changing the target of an issued link grants access to another document.
+export function bindReaderUrl(runtime, sessionId, url) {
+  if (!url || !sessionId) return undefined
+  try { if (!runtime.sessionLookup?.(sessionId)) return undefined } catch { return undefined }
+  if (!grants.has(runtime)) grants.set(runtime, new Map())
+  const entries = grants.get(runtime)
+  const target = new URL(url)
+  const path = target.pathname + target.search
+  const now = Date.now()
+  for (const [token, entry] of entries) {
+    if (entry.expires <= now) entries.delete(token)
+    else if (entry.path === path && entry.sessionId === sessionId) {
+      target.searchParams.set('ref', token)
+      return target.href
+    }
+  }
+  if (entries.size >= 2048) entries.delete(entries.keys().next().value)
+  const token = randomUUID()
+  entries.set(token, { path, sessionId, expires: now + 24 * 60 * 60 * 1000 })
+  target.searchParams.set('ref', token)
+  return target.href
+}
+
+export function readerSession(runtime, target) {
+  const entry = grants.get(runtime)?.get(target.searchParams.get('ref'))
+  if (!entry || entry.expires <= Date.now()) return undefined
+  const url = new URL(target)
+  url.searchParams.delete('ref')
+  if (entry.path !== url.pathname + url.search) return undefined
+  try {
+    return runtime.sessionLookup?.(entry.sessionId) ? entry.sessionId : undefined
+  } catch { return undefined }
+}
+
 const MAX_LINK_BASE = 2048
 const CONTROL = /[\u0000-\u001F\u007F]/
 
@@ -140,11 +179,11 @@ export function attachEvidenceLink(cards, baseValue) {
 }
 
 /** Attach a loopback reader link (rather than an official SPA deep link). */
-export function attachEvidenceReaderLink(cards, baseValue) {
+export function attachEvidenceReaderLink(cards, baseValue, bind = (url) => url) {
   if (!Array.isArray(cards)) return
   for (const card of cards) {
     if (!card || typeof card !== 'object') continue
-    const openUrl = documentReaderUrl(baseValue, card.knowledgeBaseId, card.knowledgeId)
+    const openUrl = bind(documentReaderUrl(baseValue, card.knowledgeBaseId, card.knowledgeId))
     if (!openUrl) continue
     card.openUrl = openUrl
     for (const passage of Array.isArray(card.passages) ? card.passages : []) {

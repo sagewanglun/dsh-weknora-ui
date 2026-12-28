@@ -1,15 +1,15 @@
 /**
- * Explicitly enabled, model-initiated knowledge-base management.
+ * Document listing and enablement-gated knowledge-base writes.
  *
- * These tools use the same host-only WeKnora credential as retrieval. They are
- * never registered by default. Creating a knowledge base needs `manage_kbs`;
- * uploading and checking its documents need `ingest` and `retrieve`.
+ * Listing needs retrieve. Creation needs manage_kbs and uploads need ingest.
+ * Both writes require a fresh approval through DSH.
  * Deliberately no update/delete operations are exposed here.
  */
 import path from 'node:path'
+import { agentSession, approve, checkTarget } from './knowledge-access.js'
 import { readFile as fsReadFile, realpath as fsRealpath, stat as fsStat } from 'node:fs/promises'
 
-export const MANAGEMENT_TOOL_SUFFIXES = Object.freeze(['create_knowledge_base', 'list_documents', 'upload_document'])
+export const MANAGEMENT_TOOL_SUFFIXES = Object.freeze(['create_knowledge_base', 'upload_document'])
 export const MANAGEMENT_CAPABILITIES = Object.freeze(['retrieve', 'ingest', 'manage_kbs'])
 export const MAX_UPLOAD_BYTES = 50 * 1024 * 1024
 const CONTROL = /[\u0000-\u001F\u007F]/
@@ -131,7 +131,7 @@ function parseSuccessStatus(doc, listName) {
 function validId(value, code) {
   if (typeof value !== 'string') throw new Error(code)
   const id = value.trim()
-  if (!id || id.length > 128 || CONTROL.test(id)) throw new Error(code)
+  if (!id || id === '.' || id === '..' || id.length > 128 || CONTROL.test(id)) throw new Error(code)
   return id
 }
 
@@ -170,14 +170,9 @@ export async function resolveWorkspaceFile(runtime, agentId, filePath, deps = {}
   return { realCandidate, realWorkspace, fileName: path.basename(realCandidate), size: info.size }
 }
 
-/**
- * Build tools only for enabled knowledge management or explicitly granted full
- * workspace control. Session lookup is
- * used only to bound local file reads to the workspace, not to broaden or
- * narrow the credential's server-enforced knowledge-base scope.
- */
+/** Document listing is read-only. Only creation and upload require management. */
 export function createManagementTools(runtime, deps = {}) {
-  if (runtime?.management?.enabled !== true && runtime?.control?.enabled !== true) return []
+  const writes = runtime?.management?.enabled === true || runtime?.control?.enabled === true
   const config = runtime.config
   const prefix = config.toolPrefix
   const createName = `${prefix}_create_knowledge_base`
@@ -189,7 +184,7 @@ export function createManagementTools(runtime, deps = {}) {
 
   const createKnowledgeBase = {
     name: createName,
-    description: 'Create a document knowledge base in WeKnora when the user asks for a new repository of team knowledge. This is a privileged write action and is unavailable unless knowledge-base management is explicitly enabled in DSH settings. Requires an API key with manage_kbs and retrieve. Returns the new knowledgeBaseId; use it with list_documents and upload_document. No model call or automatic memory write happens.',
+    description: 'Create a document knowledge base in WeKnora when the user asks for a new repository of team knowledge. This is a privileged write action and is unavailable when knowledge-base management is disabled in DSH settings. Requires an unrestricted knowledge scope, one-time host approval and an API key with manage_kbs and retrieve. Returns the new knowledgeBaseId; use it with list_documents and upload_document. No model call or automatic memory write happens.',
     timeoutMs,
     isConcurrencySafe: () => false,
     parameters: {
@@ -211,6 +206,8 @@ export function createManagementTools(runtime, deps = {}) {
         description = args.description.trim()
         if (chars(description).length > 500 || /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/.test(description)) throw new Error('invalid_description')
       }
+      checkTarget(runtime, exec)
+      await approve(runtime, exec, createName, '在当前 WeKnora 工作区新建共享知识库「' + name + '」。仅批准本次创建。')
       const payload = await requestJson(runtime, 'knowledge-bases', {
         method: 'POST', body: { name, type: 'document', ...(description ? { description } : {}) }, signal: exec.signal, fetchImpl,
       })
@@ -269,13 +266,14 @@ export function createManagementTools(runtime, deps = {}) {
         if (typeof args.parseStatus !== 'string' || !PARSE_STATUSES.includes(args.parseStatus)) throw new Error('invalid_parseStatus')
         parseStatus = args.parseStatus
       }
+      checkTarget(runtime, exec, knowledgeBaseId)
       const resource = `knowledge-bases/${encodeURIComponent(knowledgeBaseId)}/knowledge`
       const payload = await requestJson(runtime, resource, {
         query: { page, page_size: pageSize, ...(keyword ? { keyword } : {}), ...(parseStatus ? { parse_status: parseStatus } : {}) },
         signal: exec.signal, fetchImpl,
       })
       if (!Array.isArray(payload.data)) throw new ManagementError('invalid_response')
-      const documents = payload.data.map((row) => projectDocument(row, knowledgeBaseId)).filter(Boolean)
+      const documents = payload.data.filter(row => !row?.knowledge_base_id || row.knowledge_base_id === knowledgeBaseId).map((row) => projectDocument(row, knowledgeBaseId)).filter(Boolean)
       const total = Number.isInteger(payload.total) && payload.total >= 0 ? payload.total : documents.length
       const returnedPage = Number.isInteger(payload.page) && payload.page >= 1 ? payload.page : page
       const returnedSize = Number.isInteger(payload.page_size) && payload.page_size >= 1 ? payload.page_size : pageSize
@@ -308,10 +306,15 @@ export function createManagementTools(runtime, deps = {}) {
     async execute(args = {}, exec = {}) {
       if (!isRecord(args)) throw new Error('invalid_arguments')
       const knowledgeBaseId = validId(args.knowledgeBaseId, 'invalid_knowledgeBaseId')
-      const agentId = typeof exec?.agent?.id === 'string' ? exec.agent.id : undefined
+      checkTarget(runtime, exec, knowledgeBaseId)
+      const agentId = agentSession(exec)
       const file = await resolveWorkspaceFile(runtime, agentId, args.filePath, {
         ...(deps.realpath ? { realpath: deps.realpath } : {}), ...(deps.stat ? { stat: deps.stat } : {}),
       })
+      await approve(runtime, exec, uploadName,
+        `上传 ${path.relative(file.realWorkspace, file.realCandidate)}（${file.size} 字节）到知识库 ${knowledgeBaseId}。文件将由服务端解析，按目标库权限共享。`)
+      const checked = await resolveWorkspaceFile(runtime, agentId, args.filePath, deps)
+      if (checked.realCandidate !== file.realCandidate || checked.size !== file.size) throw new Error('file_changed_during_read')
       let bytes
       try { bytes = await (deps.readFile ?? fsReadFile)(file.realCandidate) } catch { throw new Error('file_read_failed') }
       if (!(bytes instanceof Uint8Array) || bytes.byteLength !== file.size) throw new Error('file_changed_during_read')
@@ -348,10 +351,10 @@ export function createManagementTools(runtime, deps = {}) {
     },
   }
 
-  return [createKnowledgeBase, listDocuments, uploadDocument]
+  return writes ? [createKnowledgeBase, listDocuments, uploadDocument] : [listDocuments]
 }
 
-/** Register the opt-in management surface. No prompt hooks, timers, or model calls. */
+/** Register listing and any enabled management tools. No prompt hooks, timers, or model calls. */
 export function applyManagementTools(ctx, runtime) {
   const definitions = createManagementTools(runtime)
   const names = []

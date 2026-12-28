@@ -31,6 +31,7 @@ function fixture({ cwd = process.cwd(), management = { enabled: true }, ...overr
       toolPrefix: 'weknora', requestTimeoutMs: 5000,
     },
     management,
+    requestApproval: async () => 'allowed-once',
     sessionLookup(agentId) {
       return agentId === 'agent-1' ? { header: { cwd } } : undefined
     },
@@ -43,10 +44,10 @@ function fixture({ cwd = process.cwd(), management = { enabled: true }, ...overr
   }
 }
 
-test('management tools are absent by default and register only when explicitly enabled', () => {
+test('listing stays available when management is off and writes remain gated', () => {
   const disabled = fixture({ management: { enabled: false } })
-  assert.deepEqual(disabled.definitions, [])
-  assert.deepEqual(createManagementTools({ ...disabled.runtime, management: undefined }), [])
+  assert.deepEqual(disabled.definitions.map(t => t.name), ['weknora_list_documents'])
+  assert.deepEqual(createManagementTools({ ...disabled.runtime, management: undefined }).map(t => t.name), ['weknora_list_documents'])
 
   const enabled = fixture()
   const definitions = enabled.definitions
@@ -61,7 +62,7 @@ test('management tools are absent by default and register only when explicitly e
     assert.equal(definition.parameters.additionalProperties, false)
     assert.equal(definition.output.schema.type, 'object')
     assert.equal(typeof definition.output.render, 'function')
-    assert.match(definition.description, /explicitly enabled|Use only when the user asks|Use only when the user explicitly asks|Read-only/)
+    assert.match(definition.description, /when knowledge-base management is disabled in DSH settings|Use only when the user asks|Use only when the user explicitly asks|Read-only/)
   }
   assert.equal(definitions.some((item) => /delete|update/i.test(item.name)), false)
 })
@@ -82,7 +83,7 @@ test('applyManagementTools registers definitions and disposes them through the h
   assert.equal(registered.length, 3)
   for (const dispose of disposers) dispose()
   assert.deepEqual(registered, [])
-  assert.deepEqual(applyManagementTools(ctx, fixture({ management: { enabled: false } }).runtime), [])
+  assert.deepEqual(applyManagementTools(ctx, fixture({ management: { enabled: false } }).runtime), ['weknora_list_documents'])
 })
 
 test('create_knowledge_base creates a document knowledge base and returns only an allowlisted projection', async () => {
@@ -303,18 +304,21 @@ test('management requests map failures to stable codes without reflecting respon
   await assert.rejects(create.execute({ name: 'KB' }, exec), /cancelled/)
 })
 
-test('createRetrievalRuntime exposes management only for an explicitly enabled manual key or a fully granted managed key', () => {
+test('createRetrievalRuntime enables management by default, honors opt-out, and checks managed-key grants', () => {
   const gateway = resolveConfig(undefined)
   const raw = { enabled: true, apiKey: 'manual-secret-key', management: { enabled: true } }
   const manual = createRetrievalRuntime(raw, gateway)
   assert.equal(manual.management.requested, true)
   assert.equal(manual.management.enabled, true)
   assert.equal(manual.management.needsAuthorization, false)
-  assert.deepEqual(manual.tools, ['weknora_search', 'weknora_read_document', 'weknora_list_knowledge_bases'])
+  assert.deepEqual(manual.tools, ['weknora_search', 'weknora_read_document', 'weknora_list_knowledge_bases', 'weknora_list_documents'])
 
   const defaultRuntime = createRetrievalRuntime({ enabled: true, apiKey: 'manual-secret-key' }, gateway)
-  assert.equal(defaultRuntime.management.enabled, false)
-  assert.equal(defaultRuntime.management.requested, false)
+  assert.equal(defaultRuntime.management.enabled, true)
+  assert.equal(defaultRuntime.management.requested, true)
+  const optedOut = createRetrievalRuntime({ enabled: true, apiKey: 'manual-secret-key', management: { enabled: false } }, gateway)
+  assert.equal(optedOut.management.enabled, false)
+  assert.equal(optedOut.management.requested, false)
 
   const managed = (capabilities) => ({ keyId: '12', capabilities })
   const unauthorized = createRetrievalRuntime({ ...raw, managed: managed(['retrieve']) }, gateway)
@@ -328,7 +332,7 @@ test('createRetrievalRuntime exposes management only for an explicitly enabled m
   assert.deepEqual(granted.management.managedCapabilities, ['retrieve', 'ingest', 'manage_kbs'])
   assert.equal(granted.management.needsAuthorization, false)
 
-  const downgrade = createRetrievalRuntime({ enabled: true, apiKey: 'manual-secret-key', managed: managed(['retrieve', 'ingest', 'manage_kbs']) }, gateway)
+  const downgrade = createRetrievalRuntime({ enabled: true, apiKey: 'manual-secret-key', management: { enabled: false }, managed: managed(['retrieve', 'ingest', 'manage_kbs']) }, gateway)
   assert.equal(downgrade.management.enabled, false)
   assert.equal(downgrade.management.needsDowngrade, true)
 
@@ -340,7 +344,7 @@ test('createRetrievalRuntime exposes management only for an explicitly enabled m
   }
 })
 
-test('apply registers three read-only tools by default and six only with explicit management', () => {
+test('apply registers management tools by default and omits them when explicitly disabled', () => {
   const run = (management) => {
     const registered = []
     const disposers = []
@@ -360,12 +364,17 @@ test('apply registers three read-only tools by default and six only with explici
     for (const dispose of disposers.reverse()) dispose()
     return registered
   }
-  assert.deepEqual(run(undefined), ['weknora_search', 'weknora_read_document', 'weknora_list_knowledge_bases'])
+  const readOnly = ['weknora_search', 'weknora_read_document', 'weknora_list_knowledge_bases', 'weknora_list_documents']
+  const withManagement = [
+    'weknora_search', 'weknora_read_document', 'weknora_list_knowledge_bases',
+    'weknora_create_knowledge_base', 'weknora_list_documents', 'weknora_upload_document',
+  ]
+  assert.deepEqual(run(undefined), withManagement)
   assert.deepEqual(run(true), [
     'weknora_search', 'weknora_read_document', 'weknora_list_knowledge_bases',
     'weknora_create_knowledge_base', 'weknora_list_documents', 'weknora_upload_document',
   ])
-  assert.deepEqual(run(false), ['weknora_search', 'weknora_read_document', 'weknora_list_knowledge_bases'])
+  assert.deepEqual(run(false), readOnly)
 })
 
 test('full-control runtime requires explicit opt-in and the expected managed-key grant', () => {
@@ -376,7 +385,7 @@ test('full-control runtime requires explicit opt-in and the expected managed-key
     requested: true, enabled: true, managedCredential: false, managedFullAccess: false,
     needsAuthorization: false, needsDowngrade: false,
   })
-  assert.equal(manual.management.enabled, false)
+  assert.equal(manual.management.enabled, true, 'enabling control does not turn off the default management surface')
   const defaultRuntime = createRetrievalRuntime(base, gateway)
   assert.equal(defaultRuntime.control.enabled, false)
   assert.equal(defaultRuntime.control.requested, false)
@@ -426,7 +435,7 @@ test('apply adds the generic workspace tool only with full control, together wit
   }
   const base = ['weknora_search', 'weknora_read_document', 'weknora_list_knowledge_bases']
   const management = ['weknora_create_knowledge_base', 'weknora_list_documents', 'weknora_upload_document']
-  assert.deepEqual(run(undefined), base)
-  assert.deepEqual(run(false), base)
+  assert.deepEqual(run(undefined), [...base, ...management])
+  assert.deepEqual(run(false), [...base, ...management])
   assert.deepEqual(run(true), [...base, ...management, 'weknora_workspace_api'])
 })

@@ -26,12 +26,13 @@ export function projectContains(projectPath, cwd) {
  * wins, then the longest matching project binding, then the installation-wide
  * scope. Empty binding lists inherit; they never mean "allow everything".
  */
-export function resolveKnowledgeScope(scope, { sessionId, cwd, globalIds = [] } = {}) {
+export function resolveKnowledgeScope(scope, { sessionId, sessionIds, cwd, globalIds = [] } = {}) {
   const global = Array.isArray(globalIds) ? [...globalIds] : []
   const context = scope && typeof scope === 'object' ? scope : {}
-  const session = typeof sessionId === 'string'
-    ? context.sessions?.find((entry) => entry.sessionId === sessionId && entry.knowledgeBaseIds?.length > 0)
-    : undefined
+  const ids = Array.isArray(sessionIds) ? sessionIds : [sessionId]
+  const session = ids.filter((id) => typeof id === 'string')
+    .map((id) => context.sessions?.find((entry) => entry.sessionId === id && entry.knowledgeBaseIds?.length > 0))
+    .find(Boolean)
   if (session) return { source: 'session', session, knowledgeBaseIds: [...session.knowledgeBaseIds], globalIds: global }
   const projects = typeof cwd === 'string'
     ? (context.projects ?? []).filter((entry) => entry.knowledgeBaseIds?.length > 0 && projectContains(entry.path, cwd))
@@ -44,8 +45,34 @@ export function resolveKnowledgeScope(scope, { sessionId, cwd, globalIds = [] } 
 /** Resolve the allowlist for the executing agent's session. Missing metadata falls back to global. */
 export function resolveToolScope(runtime, agentId) {
   const globalIds = Array.isArray(runtime?.config?.knowledgeBaseIds) ? runtime.config.knowledgeBaseIds : []
-  let session
-  try { session = agentId ? runtime?.sessionLookup?.(agentId) : undefined } catch { session = undefined }
-  const cwd = typeof session?.header?.cwd === 'string' ? session.header.cwd : undefined
-  return resolveKnowledgeScope(runtime?.scope, { sessionId: agentId, cwd, globalIds })
+  // Subagents run under a fresh session id. Their explicit parent chain carries
+  // a one-turn policy and a session-specific binding that must not be dropped
+  // merely because the child has another id or working directory.
+  const lineage = []
+  const seen = new Set()
+  let current = agentId
+  while (typeof current === 'string' && current && !seen.has(current) && lineage.length < 32) {
+    seen.add(current)
+    let session
+    try { session = runtime?.sessionLookup?.(current) } catch { session = undefined }
+    lineage.push({ id: current, session })
+    current = session?.header?.parentSession
+  }
+  const cwd = typeof lineage[0]?.session?.header?.cwd === 'string' ? lineage[0].session.header.cwd : undefined
+  const resolved = resolveKnowledgeScope(runtime?.scope, {
+    sessionId: agentId, sessionIds: lineage.map((entry) => entry.id), cwd, globalIds,
+  })
+  // Never turn an empty intersection into the "all visible" default.
+  const turns = lineage.map((entry) => runtime?.turns?.active(entry.id)).filter(Boolean)
+  if (turns.some((turn) => turn.mode === 'off')) throw new Error('weknora_disabled_for_turn')
+  const limits = [runtime?.allowedKnowledgeBaseIds, ...turns.map((turn) => turn.knowledgeBaseIds)]
+  for (const ids of limits) {
+    if (!ids?.length) continue
+    resolved.knowledgeBaseIds = resolved.knowledgeBaseIds.length
+      ? resolved.knowledgeBaseIds.filter((id) => ids.includes(id))
+      : [...ids]
+    if (!resolved.knowledgeBaseIds.length) throw new Error('no_knowledge_base_in_scope')
+  }
+  if (turns.some((turn) => turn.knowledgeBaseIds?.length)) resolved.source = 'turn'
+  return resolved
 }

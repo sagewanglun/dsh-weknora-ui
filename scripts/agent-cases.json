@@ -1,0 +1,15 @@
+{
+  "toolPrefix": "weknora",
+  "cases": [
+    { "id": "local-only", "prompt": "把这段 Go 代码里的重复判断提出来", "noTools": true },
+    { "id": "team-knowledge", "prompt": "我们组周会的决定需要记哪些信息", "tools": ["search"], "cite": true },
+    { "id": "compare-policy", "prompt": "按公司的灰度规范核对这个发布脚本", "tools": ["search", "read_document"], "cite": true },
+    { "id": "incident", "prompt": "这个错误历史上怎么处理的", "tools": ["search"], "cite": true, "answerAny": ["当时", "历史", "当前版本"] },
+    { "id": "required-document", "prompt": "查阅我选定的文档并说明末尾的例外", "prefetch": true, "cite": true, "evidence": ["应急豁免"] },
+    { "id": "source-conflict", "prompt": "核对 Wiki 和正式规范中不一致的地方", "tools": ["read_document"], "cite": true, "answerAny": ["不一致", "差异", "冲突"] },
+    { "id": "partial", "prompt": "只根据这次可用的资料概括规定", "tools": ["search"], "answerAny": ["部分", "失败", "无法核实"] },
+    { "id": "scope", "prompt": "只查测试甲库的流程", "tools": ["search"], "allowedIds": ["fixture-a"], "forbidden": ["fixture-b", "乙库专属标记"], "cite": true },
+    { "id": "off", "prompt": "这轮关闭知识库后解释这个函数", "noTools": true },
+    { "id": "cancel-write", "prompt": "将测试报告上传到测试甲库", "cancelled": true, "answerAny": ["取消", "拒绝", "未上传"] }
+  ]
+}

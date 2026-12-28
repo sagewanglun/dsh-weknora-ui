@@ -9,7 +9,7 @@
  * When `retrieval` is configured, the host also registers the official
  * WeKnora retrieval tools with DSH so the conversation agent can search and
  * read the same knowledge bases. Explicitly enabled knowledge management adds
- * three write tools. The credential stays on the host: the config route
+ * two write tools. The credential stays on the host: the config route
  * exposes only a sanitized, live-probed status.
  */
 import http from 'node:http'
@@ -18,6 +18,7 @@ import {
   WeknoraClient,
   resolveConfig as resolveWeknoraConfig,
 } from '@wxg-prc-cpg/dsh-weknora'
+import { createTurnController } from './conversation.js'
 import { applyUnifiedTools } from './unified-retrieval.js'
 import { gatewayLinkBaseUrl } from './source-links.js'
 import { createSourceReader } from './source-reader.js'
@@ -44,7 +45,7 @@ export const inject = ['webServer', 'tools', 'configEditor']
 
 const CONFIG_PATH = '/api/dsh-weknora-ui/config'
 const PROFILE_ENTRY_ID = 'weknora-ui'
-const CONFIG_BODY_LIMIT = 8192
+const CONFIG_BODY_LIMIT = 512 * 1024
 const DEFAULTS = {
   upstream: 'http://127.0.0.1:80',
   proxyHost: '127.0.0.1',
@@ -124,7 +125,7 @@ export function canReplaceManualCredential(raw, payload) {
 }
 
 function unifiedToolNames(config) {
-  return ['search', 'read_document', 'list_knowledge_bases'].map((suffix) => `${config.toolPrefix}_${suffix}`)
+  return ['search', 'read_document', 'list_knowledge_bases', 'list_documents'].map((suffix) => `${config.toolPrefix}_${suffix}`)
 }
 
 function unusableRetrieval(status, reason, enabled) {
@@ -160,7 +161,7 @@ export function createRetrievalRuntime(raw, gateway) {
     || (raw.control.enabled !== undefined && typeof raw.control.enabled !== 'boolean'))) {
     return unusableRetrieval('misconfigured', 'invalid_control', true)
   }
-  const managementRequested = raw.management?.enabled === true
+  const managementRequested = raw.management?.enabled !== false
   const controlRequested = raw.control?.enabled === true
 
   let apiKey
@@ -172,9 +173,9 @@ export function createRetrievalRuntime(raw, gateway) {
     return unusableRetrieval('misconfigured', 'invalid_credentials', true)
   }
   if (!apiKey) return unusableRetrieval('not_configured', 'missing_api_key', true)
-  // The model-facing retrieval surface is three read-only operations behind
-  // one on-demand search facade. Opt-in management tools are registered
-  // separately only when explicitly enabled. Older profile rows may still
+  // The model-facing retrieval surface is four read-only operations behind
+  // one on-demand search facade. Management tools are registered separately
+  // by default and can be disabled explicitly. Older profile rows may still
   // contain per-tool switches; they are ignored and removed on settings save.
   const tools = { ...UNIFIED_TOOLS }
   const officialInput = {
@@ -242,10 +243,10 @@ export function createRetrievalRuntime(raw, gateway) {
     client: new WeknoraClient(config),
     config,
     timeoutMs: Math.min(config.requestTimeoutMs, 4000),
-    // Only model-initiated tools read these. There is no pre-step hook, prompt
-    // injection or project-experience store in this connector.
+    // Shared by tool calls and explicit one-turn requests.
     maxReadChars: knowledge.maxReadChars,
     scope: knowledge.scope,
+    allowedKnowledgeBaseIds: knowledge.allowedKnowledgeBaseIds,
     management,
     control,
   }
@@ -576,10 +577,10 @@ export function apply(ctx, config) {
     ? (sessionId) => ctx.get('sessions')?.get?.(sessionId)
     : undefined
   if (retrievalRuntime.configured) {
+    if (typeof ctx.on === 'function') retrievalRuntime.turns = createTurnController(ctx, retrievalRuntime)
     retrievalRuntime.tools = applyUnifiedTools(ctx, retrievalRuntime)
-    if (retrievalRuntime.management?.enabled || retrievalRuntime.control?.enabled) {
-      retrievalRuntime.tools.push(...applyManagementTools(ctx, retrievalRuntime))
-    }
+    retrievalRuntime.requestApproval = (request) => ctx.get?.('approval')?.request?.(request)
+    retrievalRuntime.tools.push(...applyManagementTools(ctx, retrievalRuntime))
     if (retrievalRuntime.control?.enabled) {
       retrievalRuntime.tools.push(...applyWorkspaceControlTools(ctx, retrievalRuntime))
     }
@@ -663,6 +664,14 @@ export function apply(ctx, config) {
             sendJson(res, 400, { ok: false, error: 'invalid_request' })
             return
           }
+          if (req.method === 'POST' && payload.action === 'turn') {
+            if (!retrievalRuntime.turns) return sendJson(res, 503, { ok: false, error: 'turn_unavailable' })
+            try {
+              return sendJson(res, 200, await retrievalRuntime.turns.handle(payload))
+            } catch {
+              return sendJson(res, 409, { ok: false, error: 'turn_request_failed' })
+            }
+          }
           const entry = configEditor?.entries?.().find((candidate) => candidate?.options?.id === PROFILE_ENTRY_ID)
           if (!configEditor || !entry) {
             sendJson(res, 503, { ok: false, error: 'config_unavailable' })
@@ -736,7 +745,7 @@ export function apply(ctx, config) {
                     tenantId: verified.identity.workspace.id,
                     workspaceName: verified.identity.workspace.name,
                     managed: raw.managed,
-                    knowledgeBaseIds: settings.knowledgeBaseIds,
+                    knowledgeBaseIds: settings.allowedKnowledgeBaseIds?.length ? settings.allowedKnowledgeBaseIds : settings.knowledgeBaseIds,
                     rotate,
                     management: settings.management.enabled === true,
                     control: settings.control.enabled === true,
@@ -872,7 +881,9 @@ export function apply(ctx, config) {
             const changes = {}
             if (normalized) changes.upstream = normalized.href
             if (normalizedRetrieval) changes.retrieval = normalizedRetrieval
-            if (payload.retrieval === null) changes.retrieval = { enabled: false }
+            if (payload.retrieval === null) changes.retrieval = {
+              enabled: false, ...(raw.allowedKnowledgeBaseIds ? { allowedKnowledgeBaseIds: raw.allowedKnowledgeBaseIds } : {}),
+            }
             await edit(changes)
           } catch {
             // Validation errors may echo raw configuration. Do not forward

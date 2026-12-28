@@ -14,6 +14,7 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { resolveConfig, createRetrievalRuntime } from '../index.js'
 import { createUnifiedTools } from '../unified-retrieval.js'
+import { createWikiTransport } from '../wiki-tools.js'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const root = resolve(here, '..')
@@ -26,6 +27,7 @@ function parseArgs(argv) {
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]
     if (arg === '--help' || arg === '-h') options.help = true
+    else if (arg === '--exhaustive') options.exhaustive = true
     else if (arg === '--json') options.json = true
     else if (arg === '--verbose') options.verbose = true
     else if (arg === '--profile' || arg === '--cases' || arg === '--cwd' || arg === '--report') {
@@ -46,6 +48,7 @@ function help() {
     '  --cases <file>    Evaluation cases JSON (default: scripts/eval-cases.json)',
     '  --cwd <dir>       Workspace used to resolve project knowledge bindings (default: current directory)',
     '  --report <file>   Write the sanitized JSON report to a file',
+    '  --exhaustive      Run every planned Wiki term for a baseline comparison',
     '  --json            Print the sanitized JSON report to stdout',
     '  --verbose         Print hit titles and suggested follow-ups (never contents or credentials)',
     '  --help            Show this message',
@@ -129,6 +132,12 @@ async function main() {
   if (!runtime.enabled) throw new Error(`configured retrieval is not enabled (${runtime.status}/${runtime.reason})`)
   if (!Array.isArray(runtime.tools) || runtime.tools.length === 0) throw new Error('configured retrieval did not register tools')
   runtime.sessionLookup = (agentId) => agentId === AGENT_ID ? { header: { cwd: resolve(options.cwd) } } : undefined
+  runtime.exhaustiveWiki = !!options.exhaustive
+  let requests = 0, wikiRequests = 0
+  const fetchJson = runtime.client.fetchJson.bind(runtime.client)
+  runtime.client.fetchJson = (...args) => { requests++; return fetchJson(...args) }
+  const wikiTransport = createWikiTransport(runtime.config)
+  runtime.wikiTransport = (...args) => { wikiRequests++; return wikiTransport(...args) }
   const definitions = createUnifiedTools(runtime)
   const search = definitions.find((item) => item.name.endsWith('_search'))
   const reader = definitions.find((item) => item.name.endsWith('_read_document'))
@@ -148,6 +157,8 @@ async function main() {
   const hardStop = setTimeout(() => controller.abort(), Math.max(30000, Number(runtime.config.requestTimeoutMs ?? 15000) * suite.cases.length + 5000))
   try {
     for (const testCase of suite.cases) {
+      requests = 0
+      wikiRequests = 0
       const started = performance.now()
       try {
         const args = { query: testCase.query, ...(testCase.search ?? {}) }
@@ -156,15 +167,26 @@ async function main() {
         const failures = evaluateCase(testCase, result)
         const summary = summarize(result, elapsedMs)
         const titles = safeTitles(result)
+        summary.requests = requests + wikiRequests
+        summary.wikiRequests = wikiRequests
+        const terms = testCase.expect?.titleIncludesAny
+        if (terms?.length) {
+          const source = testCase.expect.source === 'wiki' ? result.wiki : testCase.expect.source === 'document'
+            ? result.evidence : [...result.evidence.slice(0, 3), ...result.wiki.slice(0, 3)]
+          summary.titleInTop3 = source.slice(0, testCase.expect.source === 'either' ? 6 : 3)
+            .some(row => terms.some(term => row.title?.toLowerCase().includes(term.toLowerCase())))
+        }
         if (testCase.followUpRead) {
-          // Optional read smoke check: open the first Wiki hit from the same search.
-          const target = result.wiki?.[0]
-          if (!target) failures.push('followUpRead requested but no Wiki hit was returned')
+          const target = testCase.expect?.source === 'document' ? result.evidence?.[0] : result.wiki?.[0]
+          if (!target?.readAction) failures.push('followUpRead requested but no readable hit was returned')
           else {
             const readStarted = performance.now()
-            const read = await reader.execute({ knowledgeBaseId: target.knowledgeBaseId, slug: target.slug }, exec)
-            summary.followUpRead = { elapsedMs: Math.round(performance.now() - readStarted), ok: read.ok === true, title: read.title, slug: read.slug, hasMore: read.hasMore === true, truncated: read.truncated === true }
-            if (read.ok !== true || !read.content) failures.push('follow-up Wiki read returned no usable content')
+            const read = await reader.execute(target.readAction.arguments, exec)
+            summary.followUpRead = { elapsedMs: Math.round(performance.now() - readStarted), ok: read.ok === true,
+              type: read.type, hasMore: read.hasMore === true, truncated: read.truncated === true }
+            if (read.ok !== true || !read.content) failures.push('follow-up read returned no usable content')
+            if (testCase.expect?.contentIncludesAny?.length &&
+              !testCase.expect.contentIncludesAny.some(term => read.content?.includes(term))) failures.push('missing expected evidence in read')
           }
         }
         report.cases.push({ name: testCase.name, query: testCase.query, pass: failures.length === 0, failures, ...summary })
@@ -183,11 +205,21 @@ async function main() {
         const elapsedMs = Math.round(performance.now() - started)
         const code = typeof error?.code === 'string' ? error.code : undefined
         const stable = typeof error?.message === 'string' ? error.message.split(':')[0].slice(0, 100) : 'tool_error'
-        report.cases.push({ name: testCase.name, query: testCase.query, pass: false, failures: [`tool error (${code ?? stable})`], elapsedMs })
+        report.cases.push({ name: testCase.name, query: testCase.query, pass: false, requests: requests + wikiRequests, wikiRequests, failures: [`tool error (${code ?? stable})`], elapsedMs })
         if (!options.json) console.log(`FAIL  ${testCase.name}  [error ${code ?? stable}; ${elapsedMs} ms]`)
       }
     }
   } finally { clearTimeout(hardStop) }
+  const scored = report.cases.filter(row => row.titleInTop3 !== undefined)
+  const sorted = report.cases.map(row => row.elapsedMs).sort((a, b) => a - b)
+  report.searchMetrics = {
+    mode: runtime.exhaustiveWiki ? 'exhaustive' : 'staged',
+    p95Ms: sorted[Math.ceil(sorted.length * 0.95) - 1],
+    requests: report.cases.reduce((n, row) => n + (row.requests ?? 0), 0),
+    wikiRequests: report.cases.reduce((n, row) => n + (row.wikiRequests ?? 0), 0),
+    titleInTop3: scored.filter(row => row.titleInTop3).length, scored: scored.length,
+  }
+  if (!options.json) console.log(JSON.stringify(report.searchMetrics))
   report.passed = report.cases.filter((item) => item.pass).length
   report.failed = report.cases.length - report.passed
   if (options.report) {

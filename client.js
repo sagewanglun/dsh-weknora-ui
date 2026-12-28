@@ -16,6 +16,41 @@ window.__ModuleLoader__.load({
     const LOCALE_NS = 'dsh-weknora-ui'
 
     const ZH = {
+      turnTitle: "下一轮知识库",
+      turn_auto: "按需",
+      turn_required: "本轮必查",
+      turn_off: "本轮关闭",
+      turnHelp_auto: "由 Agent 按需查询。可临时收窄下一轮的知识范围。",
+      turnHelp_required: "发送下一条消息时，先查询下方关键词或读取指定文档。只发送所填关键词或所选资料标识，结果会进入会话。",
+      turnHelp_off: "下一轮禁止调用此插件的所有知识工具，已有对话记录保留。",
+      turnQuery: "输入要查的关键词，如「灰度发布例外」",
+      turnFilter: "按文档标题筛选（可选）",
+      turnInherit: "沿用当前范围",
+      turnSingle: "选择一个知识库后，也可直接指定文档。",
+      turnBrowse: "查找文档",
+      turnSelect: "选择一篇文档",
+      turnNoDocs: "未找到已解析的文档",
+      turnEmpty: "没有可选的知识库",
+      turnSave: "应用到下一轮",
+      turnCancel: "取消",
+      turnError: "未能同步，请重新打开确认",
+      turnResult_found: "已查到候选资料",
+      turnResult_empty: "未命中",
+      turnResult_partial: "部分来源失败",
+      turnResult_failed: "查阅失败",
+      turnResult_searching: "正在查阅…",
+      turnResult_off: "本次已关闭",
+      turnResult_scoped: "已应用临时范围",
+      turnSource_global: "全局默认",
+      turnSource_project: "项目绑定",
+      turnSource_session: "会话绑定",
+      adminToolDocumentsDesc: "在允许范围内查找文档、查看解析状态",
+      adminGrantUnknown: "远端写入权限未核实",
+      adminGrantControl: "完全控制入口已开启",
+      adminGrantWrite: "建库与上传已开启",
+      adminGrantRead: "仅开放只读工具",
+      adminCeiling: "管理员上限为 {n} 个库",
+      adminApproval: "写入和删除须由 DSH 逐次审批。已限定知识范围时，通用工作区 API 和建库不可用。",
       sidebar: '知识库',
       panelTitle: 'WeKnora 知识库',
       subtitle: '原生完整界面',
@@ -74,9 +109,9 @@ window.__ModuleLoader__.load({
       configReloadHint: '保存会重新加载插件，已打开的 WeKnora 内嵌页面可能短暂断开。',
       adminTag: 'WeKnora 知识设置',
       adminStatusTitle: '按需企业知识检索',
-      adminStatusDesc: '模型需要时自主查询企业文档与 Wiki，并按命中类型读取原文、标注来源。不会自动检索或注入项目记忆。',
+      adminStatusDesc: '默认按需查阅企业文档和 Wiki。在对话框上方可指定下一轮必查的资料，或临时关闭知识工具。',
       adminAgentTitle: '企业知识按需检索',
-      adminAgentDesc: '先看当前工作区和实时结果；需要组织知识时，模型自主搜索 WeKnora。一次搜索同时覆盖文档 RAG 与 Wiki，再按命中类型读取原文或页面并标注来源、版本和时间。WeKnora 是共享企业知识源；项目经验与工作过程由 DSH 自身管理。',
+      adminAgentDesc: '团队规范可以直接查库。涉及代码变更时，请将规范与当前实现和测试对照。一次搜索同时覆盖文档 RAG 与 Wiki，再按命中类型读取原文或页面并标注来源、版本和时间。WeKnora 是共享企业知识源；项目经验与工作过程由 DSH 自身管理。',
       adminEnabled: '启用企业知识工具',
       adminEnabledHint: '关闭后仍可打开知识库页面，但模型不会获得 WeKnora 工具。',
       adminSessionChecking: '正在通过 DSH Host 检查 WeKnora 登录状态…',
@@ -93,7 +128,7 @@ window.__ModuleLoader__.load({
       adminManagedDesc: 'DSH 使用你当前在知识库页面登录的组织所有者身份，向嵌入的 WeKnora 服务创建一个专用 API Key。密钥只写入 DSH Host 的配置，不回传到浏览器。',
       adminManagedScope: '托管密钥权限随“检索与能力”中的“允许模型管理知识库”开关同步：关闭时仅知识检索（retrieve）；开启时增加文档写入/解析（ingest）和知识库创建（manage_kbs），并允许访问当前组织全部知识库。不授予完整管理员权限或模型问答。',
       adminManagedName: '密钥名称：',
-      adminManagedKbHint: '关闭知识库管理时，未选择知识库表示该密钥可检索当前组织可见的全部知识库；开启管理后密钥可访问全部知识库。配置的知识库范围只过滤检索与读取工具，管理工具不受该范围限制。',
+      adminManagedKbHint: '关闭知识库管理时，未选择知识库表示该密钥可检索当前组织可见的全部知识库；开启管理后密钥可访问全部知识库。检索、读取、文档列表和上传均受当前知识范围限制。',
       adminConfirm: '我确认以组织所有者身份开通仅用于只读检索的托管密钥',
       adminConfirmManagement: '我确认以组织所有者身份开通或同步知识管理托管密钥：增加文档写入/解析（ingest）与知识库创建（manage_kbs）权限，并允许访问当前组织全部知识库',
       adminAuthorize: '自动开通托管密钥',
@@ -142,13 +177,13 @@ window.__ModuleLoader__.load({
       adminToolList: '列出知识库',
       adminToolAsk: '模型问答（ask）',
       adminToolsManagedHint: '只读入口：weknora_search 同时检索企业文档与 Wiki；weknora_read_document 按命中来源读取原文或 Wiki 页面；weknora_list_knowledge_bases 查看当前范围。',
-      adminManagementLabel: '允许模型管理知识库（默认关闭）',
-      adminManagementHint: '开启后额外提供创建知识库、列出文档、上传工作区文件三个工具；只在用户明确要求时调用。管理工具可操作该密钥可见的知识库，不受检索范围过滤，会改变共享知识库，且不支持删除或覆盖。',
+      adminManagementLabel: '允许模型管理知识库（默认开启）',
+      adminManagementHint: '开启后可建库、上传工作区文件。上传仅限当前范围，限定范围时无法建库。每次写入都需要 DSH 审批。',
       adminManagementManualHint: '手动 API Key 需由你在 WeKnora 中授予 retrieve、ingest 与 manage_kbs；仅含 retrieve 时管理调用会被服务端拒绝。',
       adminManagementScopeRead: '托管密钥当前权限：只读检索（retrieve）。',
-      adminManagementScopeWrite: '托管密钥当前权限：知识检索、文档写入/解析（ingest）与创建知识库（manage_kbs）。为允许创建知识库，此密钥可访问当前组织全部知识库；检索与读取工具按已配置范围过滤，管理工具不受该范围限制。',
+      adminManagementScopeWrite: '托管密钥当前权限：知识检索、文档写入/解析（ingest）与创建知识库（manage_kbs）。为允许创建知识库，此密钥可访问当前组织全部知识库；检索、读取、列文档与上传均按当前范围过滤。',
       adminManagementSync: '当前托管密钥的权限与管理开关不一致，模型尚未获得管理工具。请到“连接与凭据”勾选确认，再点击“同步托管密钥权限”。',
-      adminToolsManagementHint: '已开启知识库管理，额外工具：weknora_create_knowledge_base、weknora_list_documents、weknora_upload_document。上传后文档异步解析，需用列表工具复查状态。',
+      adminToolsManagementHint: '已开启知识库管理，额外工具：weknora_create_knowledge_base、weknora_upload_document。上传后文档异步解析，需用列表工具复查状态。',
       adminInvalidManagement: '知识库管理设置无效，请刷新后重试。',
       adminControlLabel: '允许模型完全控制 WeKnora（默认关闭，高风险）',
       adminControlHint: '开启后，模型可通过全权托管密钥和通用 REST 工具创建、修改或删除知识库、文档、分块等该密钥可访问的工作区资源。全权工作区密钥不等于平台超级管理员；账号认证、工作区成员与设置、系统及 API Key 管理仍不可用。只应在用户明确要求时调用，删除或覆盖操作前必须核对目标和意图。',
@@ -157,7 +192,7 @@ window.__ModuleLoader__.load({
       adminControlScope: '当前托管密钥权限：full_access，可访问当前组织全部知识库及其对 API Key 开放的读写管理接口（插件工具仍排除账号认证、工作区成员与设置、系统和 API Key 管理）。',
       adminControlSyncAuth: '当前托管密钥不是 full_access，完全控制尚未生效。请到“连接与凭据”勾选确认，再点击“同步托管密钥权限”。',
       adminControlSyncDown: '当前托管密钥拥有 full_access，但完全控制已关闭。请到“连接与凭据”勾选确认并同步为较低权限，或重新启用完全控制。',
-      adminControlToolsHint: '已开启完全控制：额外提供知识库创建、文档列表、工作区文件上传，以及通用 weknora_workspace_api（按相对路径调用 WeKnora REST API，支持查询、创建、修改和删除）。',
+      adminControlToolsHint: '已开启完全控制：额外提供知识库创建、工作区文件上传，以及通用 weknora_workspace_api（按相对路径调用 WeKnora REST API，支持查询、创建、修改和删除）。',
       adminInvalidControl: '完全控制设置无效，请刷新后重试。',
       adminAutoLabel: '按需检索（不自动注入）',
       adminAutoHint: '模型只在任务需要时主动检索，不会每轮自动搜索或向提示词注入目录、简报。',
@@ -304,6 +339,41 @@ window.__ModuleLoader__.load({
     }
 
     const EN = {
+      turnTitle: "Next turn",
+      turn_auto: "Auto",
+      turn_required: "Look up",
+      turn_off: "Off",
+      turnHelp_auto: "The agent searches when needed. Optionally narrow the next turn.",
+      turnHelp_required: "Before answering your next message, look up these keywords or read the selected document. Only the query or document ID is sent. Results enter this chat.",
+      turnHelp_off: "Block all tools from this plugin for the next turn. Prior chat content remains available.",
+      turnQuery: "Enter keywords, e.g. rollout exceptions",
+      turnFilter: "Filter by title (optional)",
+      turnInherit: "Use current scope",
+      turnSingle: "Select one knowledge base to pick a document.",
+      turnBrowse: "Find documents",
+      turnSelect: "Choose a document",
+      turnNoDocs: "No processed documents found",
+      turnEmpty: "No available knowledge bases",
+      turnSave: "Apply to next turn",
+      turnCancel: "Cancel",
+      turnError: "Sync failed. Reopen to check.",
+      turnResult_found: "Sources found",
+      turnResult_empty: "No matches",
+      turnResult_partial: "Partial results",
+      turnResult_failed: "Lookup failed",
+      turnResult_searching: "Looking up…",
+      turnResult_off: "Disabled for one turn",
+      turnResult_scoped: "Temporary scope used",
+      turnSource_global: "Global default",
+      turnSource_project: "Project binding",
+      turnSource_session: "Session binding",
+      adminToolDocumentsDesc: "Find documents and check parsing status in scope",
+      adminGrantUnknown: "Remote write grants unverified",
+      adminGrantControl: "Full control enabled",
+      adminGrantWrite: "Creation and upload enabled",
+      adminGrantRead: "Read-only tools",
+      adminCeiling: "Admin limit of {n} bases",
+      adminApproval: "DSH approval is required per write or deletion. Scoped sessions cannot use the workspace API or create bases.",
       sidebar: 'Knowledge',
       panelTitle: 'WeKnora knowledge',
       subtitle: 'Full native interface',
@@ -362,9 +432,9 @@ window.__ModuleLoader__.load({
       configReloadHint: 'Saving reloads the plugin. An already open embedded WeKnora page may disconnect briefly.',
       adminTag: 'WeKnora knowledge settings',
       adminStatusTitle: 'On-demand enterprise knowledge',
-      adminStatusDesc: 'The model searches enterprise documents and Wiki on demand, then reads the original source and cites it. Nothing searches automatically or injects project memory.',
+      adminStatusDesc: 'Search documents and Wiki on demand. Above the composer you can require a lookup or turn off knowledge tools for one turn.',
       adminAgentTitle: 'Knowledge for coding and research agents',
-      adminAgentDesc: 'Check the live workspace and current results first. When a task needs organizational knowledge, the model searches WeKnora on its own. One search covers document RAG and compiled Wiki; the follow-up read follows the hit type and reports source, version and update time. WeKnora is the shared enterprise source; the working process and project experience stay with DSH.',
+      adminAgentDesc: 'Consult internal policies directly and compare them with live code for engineering tasks. When a task needs organizational knowledge, the model searches WeKnora on its own. One search covers document RAG and compiled Wiki; the follow-up read follows the hit type and reports source, version and update time. WeKnora is the shared enterprise source; the working process and project experience stay with DSH.',
       adminEnabled: 'Enable enterprise knowledge tools',
       adminEnabledHint: 'When off, the Knowledge page remains available but the model receives no WeKnora tools.',
       adminSessionChecking: 'Checking your WeKnora login through the DSH Host…',
@@ -381,7 +451,7 @@ window.__ModuleLoader__.load({
       adminManagedDesc: 'DSH uses the workspace-owner identity you signed in with on the Knowledge page to create a dedicated API key in the embedded WeKnora service. The key is written only into the DSH Host configuration and is never sent back to the browser.',
       adminManagedScope: 'The managed key follows the “Allow the model to manage knowledge bases” switch under Retrieval & capabilities: off grants retrieval only (retrieve); on adds document ingest (ingest) and knowledge-base creation (manage_kbs) and allows access to all knowledge bases in this workspace. It grants no full-admin or model-question permissions.',
       adminManagedName: 'Key name: ',
-      adminManagedKbHint: 'With knowledge management off, no selected knowledge bases lets the key search every knowledge base visible to the workspace. With management on the key can reach all knowledge bases. The configured knowledge-base scope filters retrieval and read tools only; management tools are not limited by it.',
+      adminManagedKbHint: 'With knowledge management off, no selected knowledge bases lets the key search every knowledge base visible to the workspace. With management on the key can reach all knowledge bases. Search, reading, listing and uploads respect the current knowledge scope.',
       adminConfirm: 'I confirm provisioning a read-only managed key as the workspace owner',
       adminConfirmManagement: 'I confirm provisioning or syncing the knowledge-management managed key as the workspace owner: adding document ingest and knowledge-base creation (ingest and manage_kbs), with access to every knowledge base in this workspace',
       adminAuthorize: 'Provision managed key',
@@ -430,13 +500,13 @@ window.__ModuleLoader__.load({
       adminToolList: 'List knowledge bases',
       adminToolAsk: 'Model Q&A (ask)',
       adminToolsManagedHint: 'Read-only entry points: weknora_search queries enterprise documents and Wiki together; weknora_read_document reads the original document or Wiki page according to the hit; weknora_list_knowledge_bases shows the current scope.',
-      adminManagementLabel: 'Allow the model to manage knowledge bases (off by default)',
-      adminManagementHint: 'When enabled, three extra tools create a knowledge base, list documents, and upload a workspace file. Use them only when the user explicitly asks. Management tools can act on any knowledge base visible to the key, regardless of the retrieval scope; they change shared knowledge and offer no delete or overwrite.',
+      adminManagementLabel: 'Allow the model to manage knowledge bases (on by default)',
+      adminManagementHint: 'Adds creation and upload with one-time approval. Scoped sessions can only upload to their selected bases and cannot create new bases.',
       adminManagementManualHint: 'For a manual API key, grant retrieve, ingest, and manage_kbs in WeKnora. With retrieve only, management calls are rejected by the server.',
       adminManagementScopeRead: 'Managed key permissions: read-only retrieval (retrieve).',
-      adminManagementScopeWrite: 'Managed key permissions: retrieval, document ingest (ingest), and knowledge-base creation (manage_kbs). Creating knowledge bases requires access to all knowledge bases in this workspace; retrieval and read tools filter by the configured scope, while management tools are not limited by it.',
+      adminManagementScopeWrite: 'Managed key permissions: retrieval, document ingest (ingest), and knowledge-base creation (manage_kbs). Creating knowledge bases requires access to all knowledge bases in this workspace; search, reading, listing and uploads respect the scope.',
       adminManagementSync: 'The managed key’s permissions do not match the management switch, so management tools are not available to the model yet. Confirm under Connection & credentials, then click “Sync managed key permissions”.',
-      adminToolsManagementHint: 'Knowledge-base management is enabled. Extra tools: weknora_create_knowledge_base, weknora_list_documents, weknora_upload_document. Uploaded documents parse asynchronously; use the list tool to check status.',
+      adminToolsManagementHint: 'Knowledge-base management is enabled. Extra tools: weknora_create_knowledge_base, weknora_upload_document. Uploaded documents parse asynchronously; use the list tool to check status.',
       adminInvalidManagement: 'The knowledge-base management setting is invalid. Refresh and try again.',
       adminControlLabel: 'Allow the model full control of WeKnora (default off; high risk)',
       adminControlHint: 'When enabled, the model can create, modify, or delete knowledge bases, documents, chunks, and other workspace resources through a full-access managed key and a generic REST tool. A full-access workspace key is not a platform super-admin: account authentication, workspace member/settings, system, and API-key management remain unavailable. Use only at the user’s explicit request, and verify targets and intent before deletion or overwrite.',
@@ -445,7 +515,7 @@ window.__ModuleLoader__.load({
       adminControlScope: 'Managed key grant: full_access, covering every knowledge base in this workspace and read/write management endpoints open to API keys (plugin tools still exclude account authentication, workspace member/settings, system, and API-key management).',
       adminControlSyncAuth: 'The managed key is not full_access, so full control is not active. Confirm under Connection & credentials, then click “Sync managed key permissions”.',
       adminControlSyncDown: 'The managed key has full_access, but full control is turned off. Confirm under Connection & credentials and sync to a lower grant, or re-enable full control.',
-      adminControlToolsHint: 'Full control is enabled: extra tools include knowledge-base creation, document listing, workspace file upload, and generic weknora_workspace_api (relative-path WeKnora REST calls for queries, creates, updates, and deletes).',
+      adminControlToolsHint: 'Full control is enabled: extra tools include knowledge-base creation, workspace file upload, and generic weknora_workspace_api (relative-path WeKnora REST calls for queries, creates, updates, and deletes).',
       adminInvalidControl: 'The full-control setting is invalid. Refresh and try again.',
       adminAutoLabel: 'On-demand retrieval (no automatic injection)',
       adminAutoHint: 'The model retrieves only when a task needs it. No automatic search, Wiki index or brief is injected on every turn.',
@@ -801,6 +871,7 @@ window.__ModuleLoader__.load({
         linkBaseUrl: safeString(raw.linkBaseUrl, 2048),
         effectiveLinkBaseUrl: safeString(raw.effectiveLinkBaseUrl, 2048),
         credentialSaved: raw.credentialSaved === true,
+        ceilingCount: Array.isArray(raw.allowedKnowledgeBaseIds) ? raw.allowedKnowledgeBaseIds.length : 0,
         managedCredential: raw.managedCredential === true,
         managed: rawManaged ? {
           name: safeString(rawManaged.name, 140),
@@ -914,7 +985,7 @@ window.__ModuleLoader__.load({
         requestTimeoutMs: String(boundedInt(value.requestTimeoutMs, 30000, 100, 120000)),
         toolPrefix: typeof value.toolPrefix === 'string' && value.toolPrefix ? value.toolPrefix : 'weknora',
         tenantId: typeof value.tenantId === 'string' ? value.tenantId : '',
-        management: value.management?.enabled === true,
+        management: typeof value.management?.enabled === 'boolean' ? value.management.enabled : true,
         control: value.control?.enabled === true,
         scope: {
           projects: Array.isArray(scope.projects) ? scope.projects.map((entry) => ({
@@ -2466,13 +2537,19 @@ window.__ModuleLoader__.load({
       const bindingCount = form.scope.projects.length + form.scope.sessions.length
       const credentialValue = managedCredential ? t('adminOverviewManaged')
         : settings.credentialSaved ? t('adminOverviewManual') : t('adminOverviewNone')
-      const credentialNote = managedCredential && settings.managed?.workspaceName ? settings.managed.workspaceName : null
+      const credentialNote = managedCredential ? settings.managed?.workspaceName
+        : settings.credentialSaved ? t('adminGrantUnknown') : null
+      const full = retrieval.tools.some(name => name.endsWith('_workspace_api'))
+      const write = full || retrieval.tools.some(name => name.endsWith('_upload_document') || name.endsWith('_create_knowledge_base'))
+      const grant = full ? 'adminGrantControl' : write ? 'adminGrantWrite' : 'adminGrantRead'
       const toolsValue = toolCount > 0
         ? t('adminOverviewToolsOn').replace('{n}', String(toolCount)) : t('adminOverviewNoTools')
       const scopeValue = form.knowledgeBaseIds.length > 0
         ? t('adminOverviewKbCount').replace('{n}', String(form.knowledgeBaseIds.length)) : t('adminOverviewAllKb')
-      const scopeNote = bindingCount > 0
-        ? t('adminOverviewBindings').replace('{n}', String(bindingCount)) : null
+      const scopeNote = [
+        bindingCount > 0 && t('adminOverviewBindings').replace('{n}', String(bindingCount)),
+        settings.ceilingCount && t('adminCeiling').replace('{n}', String(settings.ceilingCount)),
+      ].filter(Boolean).join(' · ')
       const stat = (labelKey, value, note) => h('div', { className: 'dsh-weknora-stat' },
         h('span', { className: 'dsh-weknora-stat-label' }, t(labelKey)),
         h('span', { className: 'dsh-weknora-stat-value', title: value }, value),
@@ -2495,8 +2572,9 @@ window.__ModuleLoader__.load({
             }, t(busy === 'check' ? 'adminTesting' : 'adminTestConnection')))),
         h('div', { className: 'dsh-weknora-overview' },
           stat('adminOverviewCredential', credentialValue, credentialNote),
-          stat('adminOverviewTools', toolsValue),
+          stat('adminOverviewTools', toolsValue, toolCount ? t(grant) : null),
           stat('adminOverviewScope', scopeValue, scopeNote)),
+        write ? statusMessage('warning', 'adminApproval') : null,
         !editable ? statusMessage('warning', 'configUnavailable') : null)
 
       const tabDefs = [
@@ -2867,7 +2945,8 @@ window.__ModuleLoader__.load({
           h('div', { className: 'dsh-weknora-capability-list' },
             capability('search', 'adminToolSearchDesc'),
             capability('read_document', 'adminToolReadDesc'),
-            capability('list_knowledge_bases', 'adminToolListDesc')),
+            capability('list_knowledge_bases', 'adminToolListDesc'),
+            capability('list_documents', 'adminToolDocumentsDesc')),
           extraToolHint ? h('p', { className: 'dsh-weknora-admin-note' }, t(extraToolHint)) : null),
         h('div', { className: 'dsh-weknora-subsection' },
           h('label', { className: 'dsh-weknora-toggle-card' },
@@ -3005,6 +3084,244 @@ window.__ModuleLoader__.load({
           : null)
     }
 
+
+    async function requestTurn(sessionId, operation, data = {}) {
+      const response = await fetch(CONFIG_PATH, {
+        method: 'POST', credentials: 'same-origin', cache: 'no-store',
+        headers: { 'content-type': 'application/json', 'x-dsh-weknora-ui-config': 'set' },
+        body: JSON.stringify({ ...data, action: 'turn', sessionId, operation }),
+      })
+      const result = await response.json()
+      if (!response.ok || !result.ok) throw new Error('turn_request_failed')
+      return result
+    }
+
+    function KnowledgeDock({ knowledgeSession, useDocumentPortal }) {
+      return h(TurnPicker, { key: knowledgeSession, sessionId: knowledgeSession, useDocumentPortal })
+    }
+
+    function TurnPicker({ sessionId, useDocumentPortal }) {
+      const [, forceLocale] = React.useReducer(n => n + 1, 0)
+      React.useEffect(() => subscribeLocale(() => forceLocale()), [])
+      const [state, setState] = React.useState(null)
+      const [draft, setDraft] = React.useState(null)
+      const [bases, setBases] = React.useState([])
+      const [docs, setDocs] = React.useState(null)
+      const [keyword, setKeyword] = React.useState('')
+      const [busy, setBusy] = React.useState(false)
+      const [error, setError] = React.useState(false)
+      const rootRef = React.useRef(null)
+      const triggerRef = React.useRef(null)
+      const panelRef = React.useRef(null)
+      const panelId = 'wk-turn-' + String(React.useId()).replace(/[^\w-]/g, '')
+      const anchorName = '--' + panelId
+        // Use DSH's root-provided document portal, just like the native composer
+        // controls. The portal is outside .wk-turn, so every panel rule below must
+        // be rooted at .wk-turn-panel rather than scoped to the trigger wrapper.
+        const Portal = typeof useDocumentPortal === 'function' ? useDocumentPortal() : null
+      const draftOpen = !!draft
+      React.useEffect(() => {
+        if (!draftOpen) return
+        // Focus the dialog itself first: its controls can still be loading.
+        // One Tab then lands on the first ready control inside the surface.
+        panelRef.current?.focus({ preventScroll: true })
+      }, [draftOpen])
+      React.useEffect(() => {
+        if (!draftOpen) return
+        const dismissOutside = event => {
+          if (busy) return
+          if (rootRef.current?.contains(event.target) || panelRef.current?.contains(event.target)) return
+          setDraft(null)
+        }
+        const dismissWithEscape = event => {
+          if (event.key !== 'Escape') return
+          event.preventDefault()
+          event.stopPropagation()
+          if (busy) return
+          setDraft(null)
+          triggerRef.current?.focus()
+        }
+        document.addEventListener('pointerdown', dismissOutside, true)
+        document.addEventListener('keydown', dismissWithEscape, true)
+        return () => {
+          document.removeEventListener('pointerdown', dismissOutside, true)
+          document.removeEventListener('keydown', dismissWithEscape, true)
+        }
+      }, [draftOpen, busy])
+      React.useEffect(() => {
+        if (!sessionId || draft || busy) return
+        let alive = true
+        let timer
+        let failures = 0
+        let seen = false
+        const refresh = async () => {
+          let next
+          try {
+            next = await requestTurn(sessionId, 'status')
+            if (!alive) return
+            failures = 0
+            seen = true
+            setState(next)
+            setError(false)
+          } catch {
+            if (!alive) return
+            failures += 1
+            if (seen) setError(true)
+            // The old host returns 503 here: retry briefly, then stay hidden.
+            // Once visible, keep retrying so a transient failure never makes
+            // the knowledge controls disappear for the rest of the session.
+            if (seen || failures <= 3) {
+              timer = setTimeout(refresh, Math.min(seen ? 8000 : 4000, 600 * (2 ** Math.min(failures - 1, 4))))
+            }
+            return
+          }
+          const busyTurn = next.pending.mode !== 'auto' || !!next.pending.knowledgeBaseIds.length || !!next.active
+          if (alive && busyTurn) timer = setTimeout(refresh, 1600)
+        }
+        refresh()
+        return () => { alive = false; clearTimeout(timer) }
+      }, [sessionId, draft, busy])
+      if (!state) return null
+      const run = async (fn) => {
+        setBusy(true)
+        setError(false)
+        try { await fn() } catch { setError(true) } finally { setBusy(false) }
+      }
+      const open = () => {
+        setDraft(state.pending)
+        setBases([])
+        setDocs(null)
+        setKeyword('')
+        run(async () => {
+          const result = await requestTurn(sessionId, 'choices')
+          setState(result)
+          setDraft(result.pending)
+          setBases(result.bases)
+        })
+      }
+      const save = () => run(async () => {
+        setState(await requestTurn(sessionId, 'set', draft))
+        setDraft(null)
+        triggerRef.current?.focus()
+      })
+      const lookup = () => run(async () => {
+        const result = await requestTurn(sessionId, 'documents', { knowledgeBaseId: draft.knowledgeBaseIds[0], keyword })
+        setDocs(result.documents)
+      })
+      const active = state.active || state.pending
+      const ids = active.knowledgeBaseIds.length ? active.knowledgeBaseIds : state.scope.knowledgeBaseIds
+      const names = ids.map(id => bases.find(b => b.id === id)?.name).filter(Boolean)
+      const label = names.length === ids.length && ids.length > 0 && ids.length <= 2 ? names.join('、')
+        : ids.length ? t('adminOverviewKbCount').replace('{n}', String(ids.length)) : t('adminOverviewAllKb')
+      const outcome = state.outcome && t('turnResult_' + state.outcome)
+      const selected = draft?.knowledgeBaseIds || []
+      const mode = draft?.mode
+      const canSave = mode !== 'required' || !!draft.query?.trim() || !!draft.knowledgeId
+      const accessibleLabel = [t('sidebar'), t('turn_' + active.mode), active.mode === 'off' ? '' : label].filter(Boolean).join(' · ')
+      const status = error ? t('turnError') : busy ? t('loading') : outcome || ''
+      const explicitScope = active.mode === 'required' || (active.mode === 'auto' && active.knowledgeBaseIds.length > 0)
+      const closeDraft = () => {
+        setDraft(null)
+        triggerRef.current?.focus()
+      }
+      const setSelection = (knowledgeBaseIds) => {
+        setDraft({ ...draft, knowledgeBaseIds, knowledgeId: undefined })
+        setDocs(null)
+        setKeyword('')
+      }
+      const button = (text, onClick, props = {}) => h('button', { type: 'button', disabled: busy, onClick, ...props }, text)
+      const single = selected.length === 1
+      const keepComposerShortcutsOut = event => {
+        if (draftOpen) event.stopPropagation()
+      }
+      const panel = draft ? h('section', {
+        ref: panelRef, id: panelId, className: 'wk-turn-panel', role: 'dialog', tabIndex: -1,
+        'aria-label': t('turnTitle'), style: { positionAnchor: anchorName },
+      },
+        h('div', { className: 'wk-turn-row' },
+          h('strong', null, t('turnTitle')), h('span', null, t('turnSource_' + state.scope.source))),
+        h('div', { className: 'wk-turn-modes' }, ['auto', 'required', 'off'].map(value =>
+          button(t('turn_' + value), () => setDraft({ ...draft, mode: value }), { key: value, 'aria-pressed': mode === value }))),
+        h('p', null, t('turnHelp_' + mode)),
+        mode !== 'off' ? h(React.Fragment, null,
+          h('div', { className: 'wk-turn-row' }, h('strong', null, t('adminTabScope')),
+            button(t('turnInherit'), () => setSelection([]), { 'aria-pressed': !selected.length })),
+          h('div', { className: 'wk-turn-list' },
+            bases.map(base => h('label', { key: base.id },
+              h('input', { type: 'checkbox', disabled: busy, checked: selected.includes(base.id),
+                onChange: event => setSelection(event.target.checked ? [...selected, base.id] : selected.filter(id => id !== base.id)) }),
+              h('span', null, base.name || base.id, h('small', null,
+                [base.gist || base.description, base.topics?.join(' · '), base.questions?.[0]].filter(Boolean).join(' / '))))),
+            !bases.length && !busy ? h('p', null, t('turnEmpty')) : null)) : null,
+        mode === 'required' ? h(React.Fragment, null,
+          h('input', { type: 'text', maxLength: 300, value: draft.query || '', disabled: busy,
+            placeholder: t('turnQuery'), 'aria-label': t('turnQuery'),
+            onChange: event => setDraft({ ...draft, query: event.target.value, knowledgeId: undefined }) }),
+          single ? h('div', { className: 'wk-turn-row' },
+            h('input', { type: 'text', value: keyword, maxLength: 128, placeholder: t('turnFilter'), 'aria-label': t('turnFilter'),
+              onChange: event => setKeyword(event.target.value), onKeyDown: event => {
+                if (event.key === 'Enter' && !busy) { event.preventDefault(); lookup() }
+              } }),
+            button(t('turnBrowse'), lookup)) : h('p', null, t('turnSingle')),
+          single && (docs || draft.knowledgeId) ? h('select', {
+            'aria-label': t('turnBrowse'), disabled: busy, value: draft.knowledgeId || '',
+            onChange: event => setDraft({ ...draft, query: '', knowledgeId: event.target.value || undefined }),
+          }, h('option', { value: '' }, docs?.length === 0 ? t('turnNoDocs') : t('turnSelect')),
+          draft.knowledgeId && !docs?.some(doc => doc.id === draft.knowledgeId)
+            ? h('option', { value: draft.knowledgeId }, draft.knowledgeId) : null,
+          docs?.map(doc => h('option', { key: doc.id, value: doc.id }, doc.title || doc.id))) : null) : null,
+        h('div', { className: 'wk-turn-row wk-end' }, button(t('turnCancel'), closeDraft),
+          button(t('turnSave'), save, { className: 'wk-primary', disabled: busy || !canSave }))) : null
+      return h(React.Fragment, null,
+        h('span', { ref: rootRef, className: 'wk-turn', style: { anchorName }, onKeyDown: keepComposerShortcutsOut },
+        h('style', null, TURN_STYLES),
+          h('button', {
+            ref: triggerRef, type: 'button', className: 'wk-turn-trigger',
+            'aria-haspopup': 'dialog', 'aria-expanded': draftOpen, 'aria-controls': draftOpen ? panelId : undefined,
+            'aria-label': accessibleLabel, 'aria-busy': busy || undefined,
+            title: accessibleLabel + ' · ' + t('turnSource_' + state.scope.source),
+            'data-on': explicitScope, 'data-mode': active.mode, 'data-error': error || undefined,
+            disabled: busy, onClick: () => draftOpen ? closeDraft() : open(),
+          }, h(BookGlyph, { size: 15, key: 'icon' }), h('span', { key: 'label', className: 'wk-turn-label' }, t('sidebar'))),
+          h('span', { role: 'status', 'aria-live': 'polite', 'aria-atomic': 'true',
+            className: 'wk-turn-status' + (error ? ' wk-err' : '') }, status)),
+        draft ? (Portal ? h(Portal, { onKeyDown: keepComposerShortcutsOut }, panel) : panel) : null)
+    }
+
+    const TURN_STYLES = `
+.wk-turn { position:relative; display:inline-flex; align-items:center; flex:none; color:var(--dsw-alias-label-tertiary,inherit); font-family:inherit; font-size:calc(var(--dsh-content-font-size-secondary,13px) - 1px); font-weight:400; line-height:calc(20px + var(--dsh-content-font-delta-secondary,0px)); white-space:nowrap; }
+.wk-turn .wk-turn-trigger { display:inline-flex; align-items:center; gap:5px; flex:none; padding:1px 8px; border:none; border-radius:var(--dsw-radius-sm,8px); background:transparent; color:inherit; font:inherit; cursor:pointer; white-space:nowrap; }
+.wk-turn .wk-turn-trigger svg { flex:none; }
+.wk-turn .wk-turn-trigger[aria-expanded=true] { background:var(--dsw-alias-interactive-bg-hover,rgba(128,128,128,.12)); color:var(--dsw-alias-label-secondary,inherit); }
+.wk-turn .wk-turn-trigger[data-on=true] { color:var(--dsw-alias-brand-primary,#0c887c); background:color-mix(in srgb,currentColor 11%,transparent); }
+.wk-turn .wk-turn-trigger[data-error=true] { color:#cb5537; }
+.wk-turn .wk-turn-trigger:focus-visible { outline:2px solid var(--dsw-alias-brand-primary,#0c887c); outline-offset:2px; }
+.wk-turn .wk-turn-trigger:disabled { opacity:.55; cursor:default; }
+@media (hover:hover) { .wk-turn .wk-turn-trigger:hover { background:var(--dsw-alias-interactive-bg-hover,rgba(128,128,128,.12)); color:var(--dsw-alias-label-secondary,inherit); } .wk-turn .wk-turn-trigger[data-on=true]:hover { color:var(--dsw-alias-brand-primary,#0c887c); } }
+.wk-turn .wk-turn-status { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
+.wk-turn-panel { position:fixed; z-index:1100; box-sizing:border-box; display:grid; gap:10px; width:min(360px,calc(100vw - 24px)); max-width:calc(100vw - 24px); max-height:calc(100dvh - 24px - max(12px,var(--dsh-frame-overlay-top,12px))); overflow-x:hidden; overflow-y:auto; overscroll-behavior:contain; padding:14px; border:0; border-radius:var(--dsw-radius-lg,14px); background:var(--dsw-specific-menu,Canvas); backdrop-filter:var(--dsw-menu-backdrop-filter); box-shadow:var(--dsw-elevation-prominent,0 12px 32px rgba(0,0,0,.22)); color:var(--dsw-alias-label-secondary,inherit); font-family:inherit; font-size:12px; font-weight:400; line-height:18px; text-align:left; white-space:normal; cursor:default; --dsh-scrollbar-thumb:var(--dsw-alias-scrollbar-bg-l2); --dsh-scrollbar-thumb-hover:var(--dsw-alias-scrollbar-hover-l2); position-area:top span-right; margin:max(12px,var(--dsh-frame-overlay-top,12px)) 12px 8px 0; align-self:end; justify-self:start; position-try-fallbacks:flip-block,flip-inline,--wk-turn-window; }
+.wk-turn-panel:focus { outline:none; }
+@position-try --wk-turn-window { position-area:top span-all; margin:max(12px,var(--dsh-frame-overlay-top,12px)) 12px 8px; align-self:safe end; justify-self:safe end; }
+.wk-turn-panel .wk-turn-row { display:flex; align-items:center; gap:8px; min-width:0; }
+.wk-turn-panel button,.wk-turn-panel input[type=text],.wk-turn-panel select { color:inherit; background:transparent; border:1px solid color-mix(in srgb,currentColor 14%,transparent); border-radius:var(--dsw-radius-md,8px); font:inherit; font-size:12px; line-height:18px; padding:5px 9px; }
+.wk-turn-panel button { cursor:pointer; display:inline-flex; align-items:center; justify-content:center; gap:5px; white-space:nowrap; }
+.wk-turn-panel button:hover,.wk-turn-panel button[aria-pressed=true] { background:color-mix(in srgb,#0d9488 14%,transparent); color:var(--dsw-alias-brand-primary,#0c887c); }
+.wk-turn-panel input[type=checkbox] { accent-color:#087c70; }
+.wk-turn-panel button:disabled { opacity:.55; cursor:default; }
+.wk-turn-panel .wk-turn-modes { display:flex; gap:5px; }
+.wk-turn-panel .wk-turn-modes button { flex:1; }
+.wk-turn-panel strong { color:var(--dsw-alias-label-primary,inherit); font-weight:600; }
+.wk-turn-panel small,.wk-turn-panel p { display:block; color:var(--dsw-alias-label-tertiary,inherit); font-size:11px; line-height:16px; margin:0; }
+.wk-turn-panel .wk-turn-list { max-height:132px; overflow:auto; }
+.wk-turn-panel label { display:flex; align-items:start; gap:6px; padding:5px 0; overflow-wrap:anywhere; cursor:pointer; }
+.wk-turn-panel input[type=text],.wk-turn-panel select { width:100%; min-width:0; box-sizing:border-box; }
+.wk-turn-panel input[type=text]::placeholder { color:var(--dsw-alias-label-tertiary,inherit); opacity:1; }
+.wk-turn-panel .wk-end { justify-content:flex-end; }
+.wk-turn-panel button.wk-primary { color:#fff; background:#087c70; border-color:#087c70; }
+.wk-turn-panel button.wk-primary:hover { background:#0b8b7e; color:#fff; }
+.wk-turn .wk-err { color:#cb5537; }
+`
+
     const api = {
       inject: ['slots', 'locale'],
       apply(ctx) {
@@ -3054,6 +3371,11 @@ window.__ModuleLoader__.load({
           name: 'main',
           key: PANEL_ID,
         }, WeknoraPanel))
+
+        ctx.slots.inject('conversation.input.left', () => ctx.slots.register({
+          name: 'conversation.input.left', id: 'weknora-turn', order: -100,
+          inject: sessionId => ({ knowledgeSession: sessionId }),
+        }, KnowledgeDock))
 
         // Inline settings on this bundle's plugin-manager detail page, next to
         // the enable switch and README rather than in a separate row drawer.

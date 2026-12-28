@@ -7,6 +7,8 @@
  * configured WeKnora origin and /api/v1 base, cannot reach account or tenant
  * administration routes, and never accepts an arbitrary URL or credential.
  */
+import { approve, checkTarget } from './knowledge-access.js'
+
 export const WORKSPACE_API_SUFFIX = 'workspace_api'
 export const MAX_RESPONSE_BYTES = 512 * 1024
 export const MAX_RESULT_CHARS = 48_000
@@ -128,6 +130,22 @@ export function sanitizeWorkspaceValue(value, depth = 0, seen = new WeakSet()) {
   return result
 }
 
+/** A bounded, credential-redacted view of the exact request being approved. */
+export function approvalParameterPreview(query, body) {
+  const queryView = {}
+  const entries = query ? [...query] : []
+  for (const [key, value] of entries) {
+    if (!Object.hasOwn(queryView, key)) queryView[key] = value
+    else queryView[key] = Array.isArray(queryView[key]) ? [...queryView[key], value] : [queryView[key], value]
+  }
+  const parts = []
+  if (entries.length) parts.push(`query: ${JSON.stringify(sanitizeWorkspaceValue(queryView))}`)
+  if (body !== undefined) parts.push(`body: ${JSON.stringify(sanitizeWorkspaceValue(body))}`)
+  if (!parts.length) return ''
+  const text = parts.join('; ')
+  return text.length > 1600 ? `${text.slice(0, 1597)}...` : text
+}
+
 function timeoutSignal(runtime, signal) {
   const ms = Math.max(100, Math.min(120000, Number.isInteger(runtime.config.requestTimeoutMs) ? runtime.config.requestTimeoutMs : 30000))
   const controller = new AbortController()
@@ -187,7 +205,7 @@ export function createWorkspaceControlTools(runtime, deps = {}) {
 
   return [{
     name,
-    description: `Advanced full-control workspace operation on WeKnora when the user explicitly asks for it and the owner has enabled full control with a full-access API key. Call the WeKnora JSON REST API with a path relative to the configured /api/v1 base (for example "knowledge-bases" or "knowledge-bases/{id}"). Supports GET/POST/PUT/PATCH/DELETE; use query for filters/pagination and a JSON object for a request body. This can change or delete shared workspace data: before destructive or broad writes, verify the target and the user's intent, and never guess ids. Only API-key-authorized routes are available; account, auth, tenant/member settings, system, platform and API-key management routes are forbidden. File uploads must use ${config.toolPrefix}_upload_document. Responses are bounded, and common credential fields are redacted. No arbitrary URL is accepted.`,
+    description: `Advanced full-control workspace operation on WeKnora when the user explicitly asks for it and the owner has enabled full control with a full-access API key. Call the WeKnora JSON REST API with a path relative to the configured /api/v1 base (for example "knowledge-bases" or "knowledge-bases/{id}"). Supports GET/POST/PUT/PATCH/DELETE; use query for filters/pagination and a JSON object for a request body. This can change or delete shared workspace data: before destructive or broad writes, verify the target and the user's intent, and never guess ids. Only API-key-authorized routes are available; account, auth, tenant/member settings, system, platform and API-key management routes are forbidden. Unavailable in a restricted knowledge scope. Writes require one-time host approval. File uploads must use ${config.toolPrefix}_upload_document. Responses are bounded, and common credential fields are redacted. No arbitrary URL is accepted.`,
     timeoutMs,
     isConcurrencySafe: () => false,
     parameters: {
@@ -210,6 +228,14 @@ export function createWorkspaceControlTools(runtime, deps = {}) {
       const query = normalizeWorkspaceQuery(args.query)
       const body = normalizeWorkspaceBody(args.body)
       if (body !== undefined && (method === 'GET' || method === 'DELETE')) throw new WorkspaceControlError('body_not_allowed')
+      // A generic REST route cannot reliably be mapped back to a KB.
+      // Only the dedicated tools are usable under a constrained scope.
+      checkTarget(runtime, exec)
+      if (method !== 'GET') {
+        const effect = method === 'DELETE' ? '删除共享资源，可能无法恢复' : '可能创建、覆盖或修改共享资源'
+        const preview = approvalParameterPreview(query, body)
+        await approve(runtime, exec, name, `WeKnora ${method} /${resolved.path} · ${effect}。请核对本次调用的目标和参数。${preview ? ` ${preview}` : ''}`)
+      }
       for (const [key, value] of query) resolved.url.searchParams.append(key, value)
       const headers = {
         Accept: 'application/json',

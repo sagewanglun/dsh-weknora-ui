@@ -9,6 +9,10 @@
  * never puts a credential in the URL, HTML, logs or browser storage.
  */
 
+import { readerSession } from './source-links.js'
+import { resolveToolScope } from './knowledge-context.js'
+import { validateWikiSlug } from './wiki-tools.js'
+
 const SOURCE_PREFIX = '/dsh-weknora/source/'
 const DOCUMENT_PATH = `${SOURCE_PREFIX}document`
 const WIKI_PATH = `${SOURCE_PREFIX}wiki`
@@ -60,6 +64,7 @@ h1 { font-size:clamp(24px,3.3vw,34px); line-height:1.35; margin:8px 0 18px; font
 `
 
 const ERROR_COPY = {
+  expired: [403, '此引用已失效', '请回到原 DSH 会话重新检索并打开新引用。'],
   invalid_target: [400, '来源地址不完整', '缺少有效的来源标识，请从 DSH 对话中的引用重新打开。'],
   not_configured: [503, '尚未配置知识检索', '此阅读页使用插件已有的只读检索凭据；请先在 DSH 插件设置中完成配置。'],
   outside_scope: [403, '此来源不在当前知识范围内', '为避免暴露范围外的内容，阅读页只展示插件当前绑定的知识库中的资料。'],
@@ -240,8 +245,12 @@ function uniqueIds(values) {
   return [...new Set((Array.isArray(values) ? values : []).filter((value) => typeof value === 'string' && value))]
 }
 
-async function allowedKnowledgeBases(runtime, signal) {
-  const configured = uniqueIds(runtime.config.knowledgeBaseIds)
+async function allowedKnowledgeBases(runtime, params, signal) {
+  const sessionId = readerSession(runtime, params.target)
+  if (!sessionId) throw new ReaderError('expired')
+  let configured
+  try { configured = resolveToolScope(runtime, sessionId).knowledgeBaseIds }
+  catch { throw new ReaderError('outside_scope') }
   if (configured.length) return configured
   if (typeof runtime.client.listKnowledgeBases !== 'function') return []
   const bases = await runtime.client.listKnowledgeBases(signal)
@@ -256,7 +265,7 @@ function orderedChunks(chunks) {
 }
 
 async function loadDocument(runtime, params, signal) {
-  const allowed = await allowedKnowledgeBases(runtime, signal)
+  const allowed = await allowedKnowledgeBases(runtime, params, signal)
   if (!allowed.includes(params.knowledgeBaseId)) throw new ReaderError('outside_scope')
   const metadata = await runtime.client.getDocument(params.knowledgeId, signal)
   if (!metadata || typeof metadata !== 'object' || metadata.knowledge_base_id !== params.knowledgeBaseId) {
@@ -265,7 +274,6 @@ async function loadDocument(runtime, params, signal) {
   const pieces = []
   let chars = 0
   let truncated = false
-  const limit = typeof runtime.config.maxChunkChars === 'number' ? runtime.config.maxChunkChars : undefined
   for (let page = 1; page <= MAX_PAGES; page++) {
     const result = await runtime.client.listChunks({ knowledgeId: params.knowledgeId, page, pageSize: PAGE_SIZE }, signal)
     const chunks = orderedChunks(result?.chunks)
@@ -309,7 +317,7 @@ async function loadDocument(runtime, params, signal) {
 }
 
 async function loadWiki(runtime, params, signal) {
-  const allowed = await allowedKnowledgeBases(runtime, signal)
+  const allowed = await allowedKnowledgeBases(runtime, params, signal)
   if (!allowed.includes(params.knowledgeBaseId)) throw new ReaderError('outside_scope')
   const path = `/knowledgebase/${encodeURIComponent(params.knowledgeBaseId)}/wiki/pages/${params.slug.split('/').map(encodeURIComponent).join('/')}`
   const response = await runtime.client.fetchJson(path, { method: 'GET' }, signal)
@@ -389,6 +397,7 @@ export function createSourceReader(runtime) {
     }
 
     const params = {
+      target,
       knowledgeBaseId: target.searchParams.get('knowledgeBaseId') ?? '',
       knowledgeId: target.searchParams.get('knowledgeId') ?? '',
       slug: target.searchParams.get('slug') ?? '',
@@ -400,6 +409,7 @@ export function createSourceReader(runtime) {
         result = await loadDocument(runtime, params, AbortSignal.timeout(45_000))
       } else if (target.pathname === WIKI_PATH) {
         if (!validArgument(params.knowledgeBaseId) || !validArgument(params.slug)) throw new ReaderError('invalid_target')
+        try { validateWikiSlug(params.slug) } catch { throw new ReaderError('invalid_target') }
         result = await loadWiki(runtime, params, AbortSignal.timeout(45_000))
       } else {
         throw new ReaderError('invalid_target')
