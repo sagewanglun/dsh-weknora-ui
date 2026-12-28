@@ -850,6 +850,21 @@ export function apply(ctx, config) {
               return
             }
           }
+          // The embedded front-end address is the single source of truth for
+          // both derived endpoints. Changing it must not leave a legacy
+          // standalone API or citation override pointing at the old service.
+          if (normalized && normalized.href !== resolved.upstream.href) {
+            if (normalizedRetrieval) {
+              delete normalizedRetrieval.baseUrl
+              delete normalizedRetrieval.linkBaseUrl
+            } else {
+              const currentRetrieval = isRecord(raw) ? raw : {}
+              if (String(currentRetrieval.baseUrl || '').trim() !== ''
+                || String(currentRetrieval.linkBaseUrl || '').trim() !== '') {
+                normalizedRetrieval = normalizeRetrievalSettings({ baseUrl: '', linkBaseUrl: '' }, raw)
+              }
+            }
+          }
           try {
             // Persist through the Host's config editor so Loader reconciliation
             // validates, reloads and (on failure) restores the complete row.

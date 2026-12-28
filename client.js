@@ -125,6 +125,11 @@ window.__ModuleLoader__.load({
       adminLinkModeReader: '当前方式：免登录直接看原文。点击引用时由插件用只读检索凭据在后台取回正文，浏览器无需登录 WeKnora，也不会打开登录页。',
       adminLinkModeOfficial: '当前方式：跳转到填写的官方前端。浏览器需已登录该站点的 WeKnora 账号；检索用的 API Key 不会让浏览器自动登录。',
       adminLinkBaseEffective: '当前引用链接前缀：{url}',
+      adminDerivedApi: '当前检索 API（自动跟随内嵌前端地址）：{url}',
+      adminDerivedApiPending: '请先填写有效的内嵌前端地址；检索 API 会自动推导为「地址的源站 + /api/v1」。',
+      adminDerivedCitation: '引用链接：自动使用本机免登录只读原文页，内容源随上方内嵌地址切换；无需填写前端地址，也无需登录 WeKnora。',
+      adminLegacyOverrides: '检测到旧版独立地址设置。它们会覆盖自动推导，建议恢复自动跟随。',
+      adminLegacyReset: '恢复自动跟随',
       adminInvalidLinkBaseUrl: '引用链接地址必须是不含账号、查询参数或片段的 http:// 或 https:// 前端地址（最多 2048 个字符）。',
       adminKbLabel: '允许检索的知识库范围',
       adminKbHint: '只会向模型暴露所选知识库的检索结果。未登录时可保存手动 Key，然后在知识库页面登录以刷新列表。',
@@ -408,6 +413,11 @@ window.__ModuleLoader__.load({
       adminLinkModeReader: 'Current mode: login-free source page. Clicking a citation makes the plugin fetch the text on the host with its read-only retrieval key; your browser never needs a WeKnora sign-in.',
       adminLinkModeOfficial: 'Current mode: open the official front-end URL entered above. Your browser must already be signed in to that WeKnora site; the retrieval API key does not sign your browser in.',
       adminLinkBaseEffective: 'Current citation link prefix: {url}',
+      adminDerivedApi: 'Current retrieval API (automatically follows the embedded front-end URL): {url}',
+      adminDerivedApiPending: 'Enter a valid embedded front-end URL first; the retrieval API will be derived automatically as "the URL origin + /api/v1".',
+      adminDerivedCitation: 'Citation links automatically use the local login-free, read-only source page, and the content source follows the embedded URL above. No front-end address or WeKnora sign-in is needed.',
+      adminLegacyOverrides: 'Legacy standalone address settings were detected. They override automatic derivation; restore automatic following.',
+      adminLegacyReset: 'Restore automatic following',
       adminInvalidLinkBaseUrl: 'The citation link URL must be an http:// or https:// front-end address without user info, query, or fragment (at most 2048 characters).',
       adminKbLabel: 'Knowledge bases this configuration may search',
       adminKbHint: 'The model can only see results from the selected knowledge bases. Sign in on the Knowledge page to refresh this list; a manual key can be saved before signing in.',
@@ -691,6 +701,23 @@ window.__ModuleLoader__.load({
         return { ok: false, key: 'configInvalidQuery' }
       }
       return { ok: true, value: address }
+    }
+
+    /**
+     * Preview the retrieval API derived from the single embedded front-end
+     * address. The Host applies the same rule (origin + /api/v1); keeping the
+     * preview in the browser makes the address visibly follow the input before
+     * a save round-trip. A deployment subpath stays part of the embedded URL,
+     * while the API stays at the origin root as WeKnora's front-end proxy does.
+     */
+    function deriveAutoBaseUrl(upstream) {
+      const validated = validateFrontendAddress(upstream)
+      if (!validated.ok) return ''
+      try {
+        return `${new URL(validated.value).origin}/api/v1`
+      } catch {
+        return ''
+      }
     }
 
     const CONFIG_SAVE_ERROR_KEYS = Object.freeze({
@@ -1765,6 +1792,7 @@ window.__ModuleLoader__.load({
 .dsh-weknora-effective-url { margin: 6px 0 0; color: var(--dsw-alias-label-secondary); font-size: 11px; line-height: 1.6; overflow-wrap: anywhere; }
 .dsh-weknora-link-mode { margin: 8px 0 0; padding: 8px 11px; border-radius: 8px; font-size: 12px; line-height: 1.6; background: var(--dsw-alias-fill-tsp-secondary); color: var(--dsw-alias-label-primary); border: 1px solid var(--dsw-alias-border-l2); }
 .dsh-weknora-link-mode-official { border-color: rgba(196, 138, 32, .35); }
+.dsh-weknora-legacy-overrides { margin-top: 8px; padding: 8px 11px; border-radius: 8px; background: var(--dsw-alias-fill-tsp-secondary); border: 1px solid var(--dsw-alias-border-l2); }
 .dsh-weknora-savebar {
   position: sticky; bottom: 8px; z-index: 4; margin-top: 2px; padding: 12px 16px;
   border: 1px solid var(--dsw-alias-border-l1); border-radius: 10px;
@@ -2890,39 +2918,48 @@ window.__ModuleLoader__.load({
           h('p', { className: 'dsh-weknora-admin-note' }, t('adminAutoHint'))))
 
       const upstreamLocked = locked || managedCredential
+      const derivedBaseUrl = deriveAutoBaseUrl(form.upstream)
+      const hasLegacyAddressOverrides = String(form.baseUrl || '').trim() !== ''
+        || String(form.linkBaseUrl || '').trim() !== ''
       const advancedPanel = h('div', panelProps('advanced'),
         panelHead('adminTabAdvanced', 'adminSectionAdvancedDesc'),
         h('div', { className: 'dsh-weknora-subsection' },
-          h('h5', { className: 'dsh-weknora-subsection-title' }, t('adminAdvancedServiceTitle')),
+          h('h5', { className: 'dsh-weknora-subsection-title' }, t('adminAdvancedFrontendTitle')),
           h('div', { className: 'dsh-weknora-config-field' },
-            h('label', { className: 'dsh-weknora-config-label', htmlFor: 'dsh-weknora-config-baseurl' }, t('adminBaseLabel')),
+            h('label', { className: 'dsh-weknora-config-label', htmlFor: 'dsh-weknora-config-upstream' }, t('adminUpstreamLabel')),
             h('input', {
-              id: 'dsh-weknora-config-baseurl', type: 'text', inputMode: 'url', className: 'dsh-weknora-config-input',
-              value: form.baseUrl, disabled: locked, placeholder: settings.effectiveBaseUrl || 'http://127.0.0.1:80/api/v1',
-              spellCheck: false, autoComplete: 'off',
-              onChange: (event) => update({ baseUrl: event?.target?.value ?? '' }),
+              id: 'dsh-weknora-config-upstream', name: 'upstream', type: 'text', inputMode: 'url',
+              className: 'dsh-weknora-config-input', value: form.upstream,
+              placeholder: t('configPlaceholder'), disabled: upstreamLocked,
+              spellCheck: false, autoComplete: 'off', autoCapitalize: 'off',
+              onChange: (event) => {
+                const upstream = event?.target?.value ?? ''
+                // Changing the single editable front-end address must not
+                // leave stale legacy overrides behind: clear both so the API
+                // and citation source automatically follow the new address.
+                update({ upstream, baseUrl: '', linkBaseUrl: '' })
+              },
             }),
-            h('p', { className: 'dsh-weknora-config-hint' }, t('adminBaseHint')),
-            settings.effectiveBaseUrl
+            h('p', { className: 'dsh-weknora-config-hint' }, t('adminUpstreamHint')),
+            managedCredential
+              ? h('p', { className: 'dsh-weknora-admin-note' }, t('configManagedLocked')) : null,
+            snapshot.upstreamUrl
               ? h('p', { className: 'dsh-weknora-effective-url' },
-                  t('adminBaseEffective').replace('{url}', () => settings.effectiveBaseUrl))
-              : null)),
-        h('div', { className: 'dsh-weknora-subsection' },
-          h('h5', { className: 'dsh-weknora-subsection-title' }, t('adminLinkBaseLabel')),
-          h('div', { className: 'dsh-weknora-config-field' },
-            h('label', { className: 'dsh-weknora-config-label', htmlFor: 'dsh-weknora-config-linkbase' }, t('adminLinkBaseLabel')),
-            h('input', {
-              id: 'dsh-weknora-config-linkbase', type: 'text', inputMode: 'url', className: 'dsh-weknora-config-input',
-              value: form.linkBaseUrl, disabled: locked, placeholder: t('adminLinkBasePlaceholder'),
-              spellCheck: false, autoComplete: 'off',
-              onChange: (event) => update({ linkBaseUrl: event?.target?.value ?? '' }),
-            }),
-            h('p', { className: String(form.linkBaseUrl || '').trim() ? 'dsh-weknora-link-mode dsh-weknora-link-mode-official' : 'dsh-weknora-link-mode' },
-              t(String(form.linkBaseUrl || '').trim() ? 'adminLinkModeOfficial' : 'adminLinkModeReader')),
-            h('p', { className: 'dsh-weknora-config-hint' }, t('adminLinkBaseHint')),
-            settings.effectiveLinkBaseUrl
-              ? h('p', { className: 'dsh-weknora-effective-url' },
-                  t('adminLinkBaseEffective').replace('{url}', () => settings.effectiveLinkBaseUrl))
+                  t('adminUpstreamEffective').replace('{url}', () => snapshot.upstreamUrl))
+              : null,
+            h('p', { className: 'dsh-weknora-effective-url' },
+              derivedBaseUrl
+                ? t('adminDerivedApi').replace('{url}', () => derivedBaseUrl)
+                : t('adminDerivedApiPending')),
+            h('p', { className: 'dsh-weknora-link-mode' }, t('adminDerivedCitation')),
+            hasLegacyAddressOverrides
+              ? h('div', { className: 'dsh-weknora-legacy-overrides' },
+                  h('p', { className: 'dsh-weknora-admin-note' }, t('adminLegacyOverrides')),
+                  h('button', {
+                    type: 'button', className: 'dsh-weknora-config-save is-secondary',
+                    disabled: locked,
+                    onClick: () => update({ baseUrl: '', linkBaseUrl: '' }),
+                  }, t('adminLegacyReset')))
               : null)),
         h('div', { className: 'dsh-weknora-subsection' },
           h('h5', { className: 'dsh-weknora-subsection-title' }, t('adminAdvancedLimitsTitle')),
@@ -2938,24 +2975,7 @@ window.__ModuleLoader__.load({
               (value) => update({ toolPrefix: value }), { inputMode: 'text' }),
             numericField('dsh-weknora-tenant-id', 'adminTenantId', form.tenantId,
               (value) => update({ tenantId: value })))),
-        h('div', { className: 'dsh-weknora-subsection' },
-          h('h5', { className: 'dsh-weknora-subsection-title' }, t('adminAdvancedFrontendTitle')),
-          h('div', { className: 'dsh-weknora-config-field' },
-            h('label', { className: 'dsh-weknora-config-label', htmlFor: 'dsh-weknora-config-upstream' }, t('adminUpstreamLabel')),
-            h('input', {
-              id: 'dsh-weknora-config-upstream', name: 'upstream', type: 'text', inputMode: 'url',
-              className: 'dsh-weknora-config-input', value: form.upstream,
-              placeholder: t('configPlaceholder'), disabled: upstreamLocked,
-              spellCheck: false, autoComplete: 'off', autoCapitalize: 'off',
-              onChange: (event) => update({ upstream: event?.target?.value ?? '' }),
-            }),
-            h('p', { className: 'dsh-weknora-config-hint' }, t('adminUpstreamHint')),
-            managedCredential
-              ? h('p', { className: 'dsh-weknora-admin-note' }, t('configManagedLocked')) : null,
-            snapshot.upstreamUrl
-              ? h('p', { className: 'dsh-weknora-effective-url' },
-                  t('adminUpstreamEffective').replace('{url}', () => snapshot.upstreamUrl))
-              : null)))
+        )
 
       return h('section', { className: 'dsh-weknora-admin', 'aria-label': t('adminStatusTitle') },
         h('style', { dangerouslySetInnerHTML: { __html: CONFIG_CSS } }),
@@ -3048,7 +3068,7 @@ window.__ModuleLoader__.load({
     if (window.__DSH_WEKNORA_TEST__ === true) {
       api.__test = {
         buildProxyUrl, normalizeRetrievalSnapshot, retrievalMeta,
-        validateFrontendAddress, CONFIG_SAVE_ERROR_KEYS, ZH, EN,
+        validateFrontendAddress, deriveAutoBaseUrl, CONFIG_SAVE_ERROR_KEYS, ZH, EN,
         normalizeAdminSnapshot, adminFormFromSettings, validateAdminForm, buildAdminRequestPayload, buildAdminSaveRequest, adminErrorKey,
         adminErrorTab, toggleKnowledgeBaseSelection,
       }

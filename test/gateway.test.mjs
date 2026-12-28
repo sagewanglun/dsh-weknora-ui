@@ -139,7 +139,11 @@ test('apply registers the authenticated config route and disposes the gateway', 
     upstream: `http://127.0.0.1:${upstreamAddress.port}`,
     proxyHost: '127.0.0.1',
     proxyPort: 0,
-    retrieval: { enabled: false, apiKey: secret },
+    retrieval: {
+      enabled: false, apiKey: secret,
+      baseUrl: `http://127.0.0.1:${upstreamAddress.port}/legacy-api/api/v1`,
+      linkBaseUrl: 'https://legacy.example.test',
+    },
     unrelatedSetting: { preserve: true },
   }
   const configEntry = { options: { id: 'weknora-ui', config: rawConfig } }
@@ -271,6 +275,10 @@ test('apply registers the authenticated config route and disposes the gateway', 
   assert.equal(editCalls, 1)
   assert.equal(edits[0].upstream, 'https://kb.example.test/base/')
   assert.equal(edits[0].retrieval.apiKey, secret, 'unrelated settings and credentials must be preserved')
+  assert.equal(Object.hasOwn(edits[0].retrieval, 'baseUrl'), false,
+    'changing the embedded address clears the legacy retrieval API override')
+  assert.equal(Object.hasOwn(edits[0].retrieval, 'linkBaseUrl'), false,
+    'changing the embedded address clears the legacy citation override')
   assert.deepEqual(edits[0].unrelatedSetting, { preserve: true })
   assert.equal(Object.hasOwn(edits[0], 'apiKey'), false)
   assert.equal(JSON.stringify(updated.json).includes(secret), false)

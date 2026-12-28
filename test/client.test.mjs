@@ -218,7 +218,7 @@ test('admin settings keep knowledge management opt-in, allowlisted and explicit 
   const { module } = loadClient()
   const {
     normalizeAdminSnapshot, adminFormFromSettings, validateAdminForm,
-    buildAdminRequestPayload, CONFIG_SAVE_ERROR_KEYS, ZH, EN,
+    buildAdminRequestPayload, CONFIG_SAVE_ERROR_KEYS, ZH, EN, deriveAutoBaseUrl,
   } = module.__test
   const snapshot = normalizeAdminSnapshot({
     ok: true,
@@ -320,8 +320,47 @@ test('citation link settings are sanitized, validated and always sent explicitly
   assert.match(ZH.adminLinkBaseHint, /不会被检索 API Key 自动登录/)
   assert.match(EN.adminLinkBaseHint, /login-free, read-only page/)
   assert.match(EN.adminLinkBaseHint, /does not sign the official workspace in automatically/)
-  assert.match(source, /htmlFor: 'dsh-weknora-config-linkbase'/)
+  // The settings page has a single editable address. The legacy fields stay
+  // accepted on the wire for compatibility, but they are no longer shown.
+  assert.doesNotMatch(source, /htmlFor: 'dsh-weknora-config-linkbase'/)
+  assert.doesNotMatch(source, /htmlFor: 'dsh-weknora-config-baseurl'/)
+  assert.match(source, /deriveAutoBaseUrl\(form\.upstream\)/)
+  assert.match(source, /update\(\{ upstream, baseUrl: '', linkBaseUrl: '' \}\)/)
+  assert.match(source, /adminDerivedApi/)
+  assert.match(source, /adminDerivedCitation/)
   assert.match(source, /retrieval\.linkBaseUrl = linkBaseUrl/)
+})
+
+test('the retrieval API preview derives live from the single embedded address', () => {
+  const { module } = loadClient()
+  const {
+    deriveAutoBaseUrl, ZH, EN, normalizeAdminSnapshot, adminFormFromSettings, buildAdminSaveRequest,
+  } = module.__test
+  assert.equal(deriveAutoBaseUrl('http://127.0.0.1'), 'http://127.0.0.1/api/v1')
+  assert.equal(deriveAutoBaseUrl('https://kb.example.test:8443/weknora/'), 'https://kb.example.test:8443/api/v1')
+  assert.equal(deriveAutoBaseUrl(''), '')
+  assert.equal(deriveAutoBaseUrl('not-a-url'), '')
+  assert.equal(deriveAutoBaseUrl('ftp://kb.example.test'), '')
+  assert.equal(deriveAutoBaseUrl('https://user:password@kb.example.test'), '')
+  assert.equal(deriveAutoBaseUrl('https://kb.example.test/?q=1'), '')
+  for (const dictionary of [ZH, EN]) {
+    for (const key of ['adminDerivedApi', 'adminDerivedApiPending', 'adminDerivedCitation', 'adminLegacyOverrides', 'adminLegacyReset']) {
+      assert.equal(typeof dictionary[key] === 'string' && dictionary[key].length > 0, true, key)
+    }
+  }
+  assert.match(ZH.adminDerivedApi, /\{url\}/)
+  assert.match(EN.adminDerivedApi, /\{url\}/)
+  const snapshot = normalizeAdminSnapshot({
+    ok: true,
+    upstreamUrl: 'http://127.0.0.1',
+    settings: { enabled: true, baseUrl: 'http://127.0.0.1:9000/api/v1', linkBaseUrl: 'https://kb.example.test' },
+  })
+  const legacy = { ...adminFormFromSettings(snapshot.settings), upstream: snapshot.upstreamUrl }
+  const changed = { ...legacy, upstream: 'http://127.0.0.1:8080', baseUrl: '', linkBaseUrl: '' }
+  const request = buildAdminSaveRequest(changed, snapshot, false)
+  assert.equal(request.upstream, 'http://127.0.0.1:8080')
+  assert.equal(request.retrieval.baseUrl, '')
+  assert.equal(request.retrieval.linkBaseUrl, '')
 })
 
 test('legacy manual setup can explicitly switch to managed credentials without rewriting unchanged settings', () => {
